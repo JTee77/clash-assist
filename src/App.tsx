@@ -37,6 +37,7 @@ function AppInner() {
     clientId,
     setClientId,
     refresh,
+    setCurrentProxy,
   } = useConnection();
 
   return (
@@ -53,6 +54,7 @@ function AppInner() {
           onRefresh={(explicitClientId) =>
             refresh(undefined, undefined, explicitClientId)
           }
+          onInUseLeaf={setCurrentProxy}
           forceMock={forceMock}
         />
       </main>

@@ -25,6 +25,12 @@ export type RunnerHooks = {
   /** Env runner */
   onEnvCards?: (cards: CheckCard[]) => void;
   onUpsertEnvCard?: (card: CheckCard) => void;
+  /**
+   * User's traffic leaf (not a group `now`, and not a node this test just
+   * switched to). Called at test start, before the first switch PUT, and again
+   * after a successful restore.
+   */
+  onInUseLeaf?: (leaf: string | null) => void;
 };
 
 export type TestContext = {

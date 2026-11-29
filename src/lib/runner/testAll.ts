@@ -22,6 +22,7 @@ import {
   type NodeScoreResult,
 } from "../score";
 import { DELAY_URL, NODE_PLACEHOLDERS, asRunning } from "./placeholders";
+import { snapshotTrafficLeaf } from "./inUse";
 import { planRestore, restoreErrorFor } from "./restore";
 import type { RunnerHooks, TestAllContext } from "./types";
 
@@ -47,6 +48,8 @@ export async function testAll(
   hooks.onRestoreError?.(null);
 
   let originalSnap: SelectorSnapshot | null = null;
+  /** Resolved test-start leaf. Undefined until a snapshot actually carries one. */
+  let liveLeaf: string | null | undefined;
   let didSwitch = false;
   const config = connection.config;
 
@@ -101,6 +104,7 @@ export async function testAll(
       const blocked = nodeTestBlockReason(config.mode);
       if (blocked) {
         // 直连模式切任何 Selector 都不会改变 mixed-port 流量，不能把直连结果记成节点成绩。
+        hooks.onInUseLeaf?.(null);
         hooks.onGate?.({ ok: false, message: blocked });
         hooks.onHint?.(blocked);
         return false;
@@ -120,6 +124,9 @@ export async function testAll(
           config,
           connection.currentProxy,
         );
+        liveLeaf = snapshotTrafficLeaf(originalSnap);
+        // 正式切换之前就记下用户正在用的叶子。预检和后续 PUT 都不能改这枚徽标。
+        if (liveLeaf !== undefined) hooks.onInUseLeaf?.(liveLeaf);
         if (shouldAbort()) return stopClean();
         if (!originalSnap?.now && connection.currentProxy) {
           const group =
@@ -127,7 +134,11 @@ export async function testAll(
             originalSnap?.group;
           if (shouldAbort()) return stopClean();
           if (group) {
-            originalSnap = { group, now: connection.currentProxy };
+            originalSnap = {
+              group,
+              now: connection.currentProxy,
+              ...(liveLeaf !== undefined ? { leaf: liveLeaf } : {}),
+            };
           }
         }
       } catch (err) {
@@ -208,7 +219,7 @@ export async function testAll(
 
     // 正式检测从正在使用的节点开始，其余保持原顺序。预检仍并发，不排先后。
     // 正在用的节点若已在预检里判死，不在 alive 里，就不会被提前再测一遍。
-    const inUse = connection.currentProxy;
+    const inUse = liveLeaf !== undefined ? liveLeaf : connection.currentProxy;
     if (inUse) {
       const at = alive.findIndex((n) => n.name === inUse);
       if (at > 0) {
@@ -330,6 +341,7 @@ export async function testAll(
         now: plan.now,
         ...(plan.restoreChain ? { restoreChain: plan.restoreChain } : {}),
       });
+      if (restored && liveLeaf !== undefined) hooks.onInUseLeaf?.(liveLeaf);
       hooks.onRestoreError?.(restoreErrorFor(plan, restored));
       hooks.onProgress(null);
     } else if (plan.kind !== "none") {

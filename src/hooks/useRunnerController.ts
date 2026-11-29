@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { CheckCard, EgressReport } from "../lib/egress";
 import type {
   ClientId,
@@ -10,9 +11,12 @@ import {
   type GateResult,
   type NodeScoreResult,
 } from "../lib/score";
+import { readInUseLeaf } from "../lib/mihomo";
 import {
   ENV_PLACEHOLDERS,
+  IN_USE_POLL_MS,
   NODE_PLACEHOLDERS,
+  acceptIdleInUseRead,
   cacheScopeFor,
   formatCachedTime,
   loadCachedResults,
@@ -59,12 +63,15 @@ export function useRunnerController({
   clientId,
   forceMock,
   onRefresh,
+  onInUseLeaf,
 }: {
   connection: ConnectionState;
   nodes: ProxyNode[];
   clientId: ClientId | null;
   forceMock: boolean;
   onRefresh?: (explicitClientId?: ClientId | null) => Promise<unknown> | void;
+  /** 把流量叶子写进 connection.currentProxy。测节点期间的空闲读取不得调用它。 */
+  onInUseLeaf?: (leaf: string | null) => void;
 }) {
   const [nodeCards, setNodeCards] = useState<CheckCard[]>(NODE_PLACEHOLDERS);
   const [envCards, setEnvCards] = useState<CheckCard[]>(ENV_PLACEHOLDERS);
@@ -91,6 +98,16 @@ export function useRunnerController({
 
   const abortAllRef = useRef(false);
   const autoSniffedRef = useRef(false);
+  /** 测节点开始时加一。已经发出的空闲读取因此作废，不会把探针节点写进「使用中」。 */
+  const inUseEpoch = useRef(0);
+  const runningRef = useRef(false);
+  const onInUseLeafRef = useRef(onInUseLeaf);
+  onInUseLeafRef.current = onInUseLeaf;
+
+  const beginOwnedSwitch = () => {
+    inUseEpoch.current += 1;
+    runningRef.current = true;
+  };
   const cacheScope = cacheScopeFor(
     clientId,
     forceMock || connection.usingMock,
@@ -192,6 +209,58 @@ export function useRunnerController({
     void refreshAndGate();
   }, [refreshAndGate]);
 
+  // 窗口聚焦，以及空闲时每隔几秒，重读流量叶子。测节点期间不写：
+  // 那时 /proxies 上的叶子是探针刚切过去的节点，不是用户的选择。
+  useEffect(() => {
+    if (running || forceMock || connection.usingMock) return;
+    if (connection.status !== "connected" || !connection.config) return;
+    const config = connection.config;
+    let stopped = false;
+    let unlisten: (() => void) | undefined;
+
+    const tick = async () => {
+      if (stopped || runningRef.current) return;
+      const readEpoch = inUseEpoch.current;
+      const read = await readInUseLeaf(config);
+      if (
+        stopped ||
+        !acceptIdleInUseRead(runningRef.current, readEpoch, inUseEpoch.current)
+      ) {
+        return;
+      }
+      if (!read.ok) return;
+      onInUseLeafRef.current?.(read.leaf);
+    };
+
+    const timer = setInterval(() => {
+      void tick();
+    }, IN_USE_POLL_MS);
+
+    if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+      void getCurrentWindow()
+        .onFocusChanged((event) => {
+          if (event.payload) void tick();
+        })
+        .then((fn) => {
+          if (stopped) fn();
+          else unlisten = fn;
+        })
+        .catch(() => {});
+    } else if (typeof window !== "undefined") {
+      const onFocus = () => {
+        void tick();
+      };
+      window.addEventListener("focus", onFocus);
+      unlisten = () => window.removeEventListener("focus", onFocus);
+    }
+
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      unlisten?.();
+    };
+  }, [running, forceMock, connection.usingMock, connection.status, connection.config]);
+
   const ensureGate = async (): Promise<GateResult> => {
     setProgress({ text: "测试条件检查中…" });
     const g = await runLightGate(connection);
@@ -224,6 +293,9 @@ export function useRunnerController({
     onHint: setSwitchHint,
     onRestoreError: setRestoreError,
     onGate: setGate,
+    onInUseLeaf: (leaf) => {
+      onInUseLeafRef.current?.(leaf);
+    },
     onEnvCards: (cards) => {
       setEnvCards(cards);
       saveCachedEnvCards(cacheScope, cards);
@@ -239,6 +311,7 @@ export function useRunnerController({
     abortAllRef.current = false;
     setNodeTestOk(false);
     setCachedNodesAt(null);
+    beginOwnedSwitch();
     setRunning(true);
     try {
       const ok = await runTestAll(
@@ -254,6 +327,7 @@ export function useRunnerController({
       );
       if (ok) setNodeTestOk(true);
     } finally {
+      runningRef.current = false;
       setRunning(false);
       abortAllRef.current = false;
     }
@@ -306,6 +380,7 @@ export function useRunnerController({
     setNodeTestOk(false);
     setCachedNodesAt(null);
     setRestoreError(null);
+    beginOwnedSwitch();
     setRunning(true);
     setTestingNode(node.name);
     try {
@@ -324,6 +399,7 @@ export function useRunnerController({
         setNodeTestOk(true);
       }
     } finally {
+      runningRef.current = false;
       setRunning(false);
       setTestingNode(null);
       setProgress(null);

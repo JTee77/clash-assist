@@ -17,6 +17,12 @@ export {
   type RestorePlan,
 } from "./restore";
 export {
+  IN_USE_POLL_MS,
+  acceptIdleInUseRead,
+  publishTrafficLeaf,
+  snapshotTrafficLeaf,
+} from "./inUse";
+export {
   RESULT_CACHE_PREFIX,
   RESULT_CACHE_TTL_MS,
   cacheScopeFor,

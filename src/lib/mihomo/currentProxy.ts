@@ -358,7 +358,26 @@ export type SelectorSnapshot = {
    * 以便切回时按逆序 100% 恢复用户原来的分组结构。
    */
   restoreChain?: Array<{ group: string; now: string }>;
+  /**
+   * Traffic leaf from the same `/proxies` read (`resolveCurrentProxy`).
+   * `now` may be a child group; the in-use badge matches this leaf.
+   * Absent when the snapshot was built without a proxy map.
+   */
+  leaf?: string | null;
 };
+
+/**
+ * Copy the resolved traffic leaf onto a selector snapshot from the same proxy map.
+ * Callers that only have `now` must not treat that string as the badge: it can be
+ * a nested group name.
+ */
+export function attachTrafficLeaf(
+  snap: SelectorSnapshot,
+  proxies: Record<string, ProxyInfo>,
+  options?: ProxyResolveOptions,
+): SelectorSnapshot {
+  return { ...snap, leaf: resolveCurrentProxy(proxies, options) };
+}
 
 /**
  * 在 proxies 字典里解析主控 Selector 策略组快照（纯函数，供 client.ts 与单测共用）。

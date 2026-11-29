@@ -333,6 +333,14 @@ export function useConnection() {
     setManual({});
   };
 
+  const setCurrentProxy = useCallback((leaf: string | null) => {
+    setState((prev) => {
+      if (prev.usingMock || prev.status !== "connected") return prev;
+      if (prev.currentProxy === leaf) return prev;
+      return { ...prev, currentProxy: leaf };
+    });
+  }, []);
+
   return {
     state,
     nodes,
@@ -346,5 +354,6 @@ export function useConnection() {
     updateManual,
     resetManual,
     refresh,
+    setCurrentProxy,
   };
 }

@@ -15,6 +15,7 @@ import {
 } from "../mihomo";
 import { scoreNodeFromCards } from "../score";
 import { NODE_PLACEHOLDERS, asRunning } from "./placeholders";
+import { publishTrafficLeaf } from "./inUse";
 import { planRestore, restoreErrorFor } from "./restore";
 import type { RunnerHooks, TestOneContext } from "./types";
 
@@ -52,6 +53,7 @@ export async function testOne(
       if (aborted()) return stopClean();
       const blocked = nodeTestBlockReason(config.mode);
       if (blocked) {
+        hooks.onInUseLeaf?.(null);
         hooks.onGate?.({ ok: false, message: blocked });
         hooks.onHint?.(blocked);
         return false;
@@ -79,6 +81,8 @@ export async function testOne(
       });
       try {
         snap = await resolveSelectorSnapshot(config, connection.currentProxy);
+        // Before any PUT: the badge follows the user's leaf, not the node under test.
+        publishTrafficLeaf(hooks, snap);
         if (aborted()) return stopClean();
         const group =
           snap?.group ?? (await findSelectorGroup(config, node.name));
@@ -136,6 +140,7 @@ export async function testOne(
         now: plan.now,
         ...(plan.restoreChain ? { restoreChain: plan.restoreChain } : {}),
       });
+      if (restored) publishTrafficLeaf(hooks, snap);
       hooks.onRestoreError?.(restoreErrorFor(plan, restored));
     } else if (plan.kind !== "none") {
       hooks.onRestoreError?.(restoreErrorFor(plan, false));
