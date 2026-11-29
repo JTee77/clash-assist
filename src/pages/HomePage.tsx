@@ -35,6 +35,7 @@ export function HomePage({
   clientId,
   onClientIdChange,
   onRefresh,
+  onInUseLeaf,
   forceMock = false,
 }: {
   connection: ConnectionState;
@@ -45,6 +46,8 @@ export function HomePage({
   clientId: ClientId | null;
   onClientIdChange: (id: ClientId) => void;
   onRefresh?: (explicitClientId?: ClientId | null) => Promise<unknown> | void;
+  /** 只更新「使用中」叶子，不重拉节点列表。 */
+  onInUseLeaf?: (leaf: string | null) => void;
   forceMock?: boolean;
 }) {
   const { t, td } = useI18n();
@@ -88,6 +91,7 @@ export function HomePage({
     clientId,
     forceMock,
     onRefresh,
+    onInUseLeaf,
   });
 
   const {

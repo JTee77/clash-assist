@@ -19,6 +19,7 @@ import {
 import { detectRegion, detectRegions } from "./regions";
 import {
   nodeTestBlockReason,
+  attachTrafficLeaf,
   resolveCurrentProxy,
   resolveCurrentProxyFromSlim,
   resolveSelectorSnapshotFromMap,
@@ -898,7 +899,41 @@ export async function resolveSelectorSnapshot(
   await refreshClashMode(config);
   const proxies = await readProxyMap(config, 18000);
   if (!proxies) return null;
-  return resolveSelectorSnapshotFromMap(proxies, nodeName, { mode: config.mode });
+  const snap = resolveSelectorSnapshotFromMap(proxies, nodeName, { mode: config.mode });
+  if (!snap) return null;
+  return attachTrafficLeaf(snap, proxies, { mode: config.mode });
+}
+
+/**
+ * Re-read the traffic leaf from the already-connected controller.
+ * A failed read is `{ ok: false }` so the caller can leave the badge alone.
+ * `leaf: null` means the controller answered and no proxy leaf is in use
+ * (direct mode, or the main picker is on DIRECT / REJECT).
+ */
+export type InUseLeafRead = { ok: true; leaf: string | null } | { ok: false };
+
+export async function readInUseLeaf(config: ControllerConfig): Promise<InUseLeafRead> {
+  try {
+    await refreshClashMode(config, { force: true });
+  } catch {
+    return { ok: false };
+  }
+  const options: ProxyResolveOptions = { mode: config.mode };
+  const slim = await getProxiesViaSlimCommand(config, options);
+  if (slim) {
+    if (slim.unauthorized) return { ok: false };
+    // Invoke failures and empty/error payloads also carry a null leaf.
+    // Clearing the badge on those would hide a node that is still in use.
+    if (slim.error && slim.currentProxy == null) return { ok: false };
+    return { ok: true, leaf: slim.currentProxy };
+  }
+  try {
+    const proxies = await readProxyMap(config);
+    if (!proxies) return { ok: false };
+    return { ok: true, leaf: resolveCurrentProxy(proxies, options) };
+  } catch {
+    return { ok: false };
+  }
 }
 
 /**

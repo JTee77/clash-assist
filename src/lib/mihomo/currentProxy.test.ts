@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { planRestore } from "../runner/restore";
 import {
+  attachTrafficLeaf,
   nodeTestBlockReason,
   resolveCurrentProxy,
   resolveSelectorSnapshotFromMap,
@@ -317,6 +318,9 @@ describe("resolveSelectorSnapshotFromMap & resolveSwitchPlanFromMap", () => {
         { group: "🇺🇸 美国节点", now: "US-1" },
       ],
     });
+    const withLeaf = attachTrafficLeaf(snap!, proxies, { mode: "rule" });
+    expect(withLeaf.now).toBe("🇭🇰 香港节点");
+    expect(withLeaf.leaf).toBe("HK-1");
 
     const steps = resolveSwitchPlanFromMap(proxies, "US-2", "🚀 节点选择");
     expect(steps).toEqual([
