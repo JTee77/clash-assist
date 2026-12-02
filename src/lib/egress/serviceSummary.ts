@@ -73,7 +73,10 @@ export function extractUnlockRegion(card: CheckCard): string | null {
   return m?.[1] ?? null;
 }
 
-/** 外置详情一行：平台通/不通。流媒体和 AI 可带区码；商店区码不是节点商店区，一律不写。 */
+/**
+ * 外置详情一行：平台通/不通。流媒体和通的 AI 可带区码；商店区码不是节点商店区，一律不写。
+ * ChatGPT 不通时不写区码：cdn-cgi `loc` 不是封锁原因，和 Gemini 不通时一样只写「不通」。
+ */
 export function formatMemberUnlockLine(card: CheckCard): string {
   const title = card.title || card.id;
   const region =
@@ -85,6 +88,7 @@ export function formatMemberUnlockLine(card: CheckCard): string {
     return region ? `${title}：通 · ${region}` : `${title}：通`;
   }
   if (isClosed(card.level)) {
+    if (card.id === "chatgpt") return `${title}：不通`;
     return region ? `${title}：不通 · ${region}` : `${title}：不通`;
   }
   const c = (card.conclusion ?? "").trim();

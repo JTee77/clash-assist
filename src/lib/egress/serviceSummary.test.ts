@@ -141,4 +141,39 @@ describe("formatMemberUnlockLine / extractUnlockRegion", () => {
       "Gemini：通",
     );
   });
+
+  it("ChatGPT 不通不带地区，通仍带；与 Gemini 不通一致", () => {
+    expect(
+      formatMemberUnlockLine(
+        card("chatgpt", "ChatGPT", "fail", "不可用（JP）", {
+          unlockSupported: false,
+          unlockRegion: "JP",
+        }),
+      ),
+    ).toBe("ChatGPT：不通");
+    expect(
+      formatMemberUnlockLine(
+        card("chatgpt", "ChatGPT", "pass", "可用（JP）", {
+          unlockSupported: true,
+          unlockRegion: "JP",
+        }),
+      ),
+    ).toBe("ChatGPT：通 · JP");
+    expect(
+      formatMemberUnlockLine(
+        card("gemini", "Gemini", "fail", "不可用（地区限制）", {
+          unlockSupported: false,
+          unlockRegion: "BLOCKED",
+        }),
+      ),
+    ).toBe("Gemini：不通");
+    expect(
+      formatMemberUnlockLine(
+        card("gemini", "Gemini", "pass", "可用（US）", {
+          unlockSupported: true,
+          unlockRegion: "US",
+        }),
+      ),
+    ).toBe("Gemini：通 · US");
+  });
 });

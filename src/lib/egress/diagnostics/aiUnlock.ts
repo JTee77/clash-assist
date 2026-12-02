@@ -200,18 +200,19 @@ export async function probeChatgptUnlock(
     }
   }
 
-  const locTag = loc ?? "未知地区";
   const probed = [
     "chatgpt.com/cdn-cgi/trace、OpenAI compliance 接口（必要时再看 chatgpt.com 首页）",
   ];
   const notProbed: string[] = [];
 
+  // 不通时不带 cdn-cgi loc。trace 地区只说明出口在哪，不是「不通」的原因；
+  // 写成「不通 · JP」会和「通 · JP」并列，也和 Gemini 不通时不写地区不一致。
   if (!webOk) {
     return {
       supported: false,
       level: "blocked",
-      region: loc,
-      status: loc ? `不可用（${locTag}）` : "不可用",
+      region: null,
+      status: "不可用",
       lines: ["不可用"],
       probed,
       notProbed,
@@ -221,7 +222,7 @@ export async function probeChatgptUnlock(
     supported: true,
     level: "full",
     region: loc,
-    status: loc ? `可用（${locTag}）` : "可用",
+    status: loc ? `可用（${loc}）` : "可用",
     lines: ["可用"],
     probed,
     notProbed,
