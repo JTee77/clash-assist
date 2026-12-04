@@ -1,6 +1,7 @@
-//! 出口 IP：TLS 多源取映射、机房关键词推断、出口 IP 卡片。
+//! 出口 IP：TLS 多源取映射、机房关键词推断、最后一公里允许列表、出口 IP 卡片。
 import { fetchTextViaProxy } from "../fetchVia";
-import type { CheckCard, CheckLevel, ExitIpInfo } from "../types";
+import type { CheckCard, CheckLevel, ExitIpInfo, ExitKind } from "../types";
+import { matchesLastMileIsp, matchesTransitNetwork } from "./lastMileIsp";
 
 /** 统一的「获取失败」空结果（三次重复的字面量收敛为一个本地 helper）。 */
 function emptyExitIp(): ExitIpInfo {
@@ -61,6 +62,53 @@ export function inferHosting(...fields: (string | null | undefined)[]): true | n
   return keywords.some((k) => blob.includes(k)) ? true : null;
 }
 
+/**
+ * 出口类型只认正面证据，按这个顺序：
+ * 机房/云关键词 → 疑似机房；明确的过境/批发网络 → 疑似机房；
+ * 最后一公里零售允许列表 → 较像家宽；都不中 → 不标。
+ * 机房或过境优先于家宽。不根据「没有机房词」或「不在允许列表」推断类型，
+ * 也不从解锁结果推断。rDNS 仅在调用方已经拿到时作为额外字段传入。
+ */
+export function classifyExitType(...fields: (string | null | undefined)[]): ExitKind {
+  if (inferHosting(...fields) === true) return "datacenter";
+  if (matchesTransitNetwork(...fields)) return "transit";
+  if (matchesLastMileIsp(...fields)) return "last-mile";
+  return "insufficient";
+}
+
+/** 卡片格子上的类型。证据不足是空串，不写「未判定」。 */
+export function exitTypeBrief(kind: ExitKind): string {
+  if (kind === "last-mile") return "较像家宽";
+  if (kind === "datacenter" || kind === "transit") return "疑似机房";
+  return "";
+}
+
+/** 详情里的类型句和证据来源。倾向不是定论；家宽不表示线路独占或更干净。 */
+function exitTypeDetail(kind: ExitKind): string[] {
+  if (kind === "last-mile") {
+    return [
+      "出口类型：较像家宽",
+      "匹配到最后一公里运营商",
+      "只表示地址类型的倾向，不表示这条线路独占或更干净。",
+    ];
+  }
+  if (kind === "datacenter") {
+    return [
+      "出口类型：疑似机房",
+      "组织名指向机房或云厂商",
+      "这是组织名上的倾向，不是定论。",
+    ];
+  }
+  if (kind === "transit") {
+    return [
+      "出口类型：疑似机房",
+      "组织名指向过境或批发网络",
+      "这是组织名上的倾向，不是定论。",
+    ];
+  }
+  return ["出口类型：现有信息不足以判断", "证据不足"];
+}
+
 /** 单个源解析出的映射字段（null 表示该源失败，尝试下一个）。 */
 type ExitIpSourceFields = {
   ip: string;
@@ -68,7 +116,22 @@ type ExitIpSourceFields = {
   countryCode: string | null;
   org: string | null;
   isp: string | null;
+  /** 响应里已有的 ASN。没有就不填，不为此多打一次网络。 */
+  asn: number | null;
+  asnOrg: string | null;
 };
+
+function readAsn(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    return Math.trunc(value);
+  }
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  const matched = /\bAS\s*(\d+)\b/i.exec(text) ?? /^(\d+)$/.exec(text);
+  if (!matched) return null;
+  const n = Number(matched[1]);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
 
 /**
  * TLS-only 出口 IP 源（ip-api 免费层无 HTTPS，明文 HTTP 不适合泄漏检查工具）。
@@ -86,7 +149,7 @@ const EXIT_IP_SOURCES: {
         ip?: string;
         country?: string;
         country_code?: string;
-        connection?: { org?: string; isp?: string };
+        connection?: { org?: string; isp?: string; asn?: unknown };
       };
       if (d.success !== true || !d.ip) return null;
       return {
@@ -95,6 +158,8 @@ const EXIT_IP_SOURCES: {
         countryCode: d.country_code ?? null,
         org: d.connection?.org ?? null,
         isp: d.connection?.isp ?? null,
+        asn: readAsn(d.connection?.asn),
+        asnOrg: null,
       };
     },
   },
@@ -107,6 +172,8 @@ const EXIT_IP_SOURCES: {
         country_code?: string;
         organization?: string;
         isp?: string;
+        asn?: unknown;
+        asn_organization?: string;
       };
       // 无 success 标志；有 ip 即视为成功
       if (!d.ip) return null;
@@ -116,6 +183,8 @@ const EXIT_IP_SOURCES: {
         countryCode: d.country_code ?? null,
         org: d.organization ?? null,
         isp: d.isp ?? null,
+        asn: readAsn(d.asn),
+        asnOrg: d.asn_organization ?? null,
       };
     },
   },
@@ -131,6 +200,7 @@ const EXIT_IP_SOURCES: {
         country?: string;
         country_code?: string;
         organization?: string;
+        asn?: unknown;
       };
       if (!d.ip) return null;
       return {
@@ -139,10 +209,21 @@ const EXIT_IP_SOURCES: {
         countryCode: d.country_code ?? null,
         org: d.organization ?? null,
         isp: d.organization ?? null,
+        asn: readAsn(d.asn),
+        asnOrg: null,
       };
     },
   },
 ];
+
+function evidenceFields(fields: ExitIpSourceFields): (string | null)[] {
+  return [
+    fields.org,
+    fields.isp,
+    fields.asnOrg,
+    fields.asn != null ? `AS${fields.asn}` : null,
+  ];
+}
 
 export async function fetchExitIp(
   mixedPort?: number | null,
@@ -161,16 +242,19 @@ export async function fetchExitIp(
       const data = JSON.parse(r.text) as unknown;
       const fields = source.parse(data);
       if (!fields) continue;
-      const hosting = inferHosting(fields.org, fields.isp);
+      const evidence = evidenceFields(fields);
+      const exitKind = classifyExitType(...evidence);
+      const hosting = exitKind === "datacenter" ? true : null;
       return {
         ip: fields.ip,
         country: fields.country,
         countryCode: fields.countryCode,
-        org: fields.org ?? fields.isp ?? null,
+        org: fields.org ?? fields.isp ?? fields.asnOrg ?? null,
         isp: fields.isp ?? null,
         hosting,
-        hostingInferred: true,
-        ipTypeLabel: hosting === true ? "疑似机房(DCH)" : "未判定",
+        hostingInferred: hosting === true ? true : undefined,
+        exitKind,
+        ipTypeLabel: exitTypeBrief(exitKind),
       };
     } catch {
       // 解析失败 → 尝试下一个源
@@ -214,6 +298,20 @@ export async function fetchIpCountry(
   return null;
 }
 
+function exitKindOf(info: ExitIpInfo): ExitKind {
+  if (info.exitKind === "datacenter" || info.hosting === true) return "datacenter";
+  if (info.exitKind === "transit") return "transit";
+  if (info.exitKind === "last-mile") return "last-mile";
+  return "insufficient";
+}
+
+function countryCodeOf(info: ExitIpInfo): string | null {
+  const cc = info.countryCode?.trim().toUpperCase() ?? "";
+  if (!cc || cc === "?") return null;
+  return cc;
+}
+
+/** 出口 IP 格：只写地区。有地区是通过；没有 IP 是失败。有 IP 但没有地区时格子留空，不写「?」。 */
 export function exitIpCard(info: ExitIpInfo): CheckCard {
   if (!info.ip) {
     return {
@@ -222,33 +320,63 @@ export function exitIpCard(info: ExitIpInfo): CheckCard {
       level: "fail",
       conclusion: "无法获取出口 IP",
       suggestion: "检查网络或临时关闭拦截局域网流量的规则。",
-      metrics: { exitIp: null, countryCode: null, hosting: null },
+      metrics: { exitIp: null, countryCode: null, hosting: null, exitKind: null },
     };
   }
-  const level: CheckLevel = info.hosting === true ? "warn" : "unknown";
-  const processLines = [
-    `组织 ${info.org ?? "--"} · ISP ${info.isp ?? "--"} · 国家 ${info.country ?? "--"}`,
-  ];
-  if (info.hosting === true && info.hostingInferred) {
-    processLines.push("机房判定：由组织名关键词推断（当前 IP 源未提供该字段）");
-  } else if (info.hosting !== true) {
-    processLines.push(
-      "线路类型未判定：组织名信息不足，当前来源也没有可直接采用的类型字段。不能据此写成家庭宽带，也不表示地址干净。",
-    );
-  }
+  const cc = countryCodeOf(info);
+  const kind = exitKindOf(info);
+  const place = [info.ip, info.country, cc].filter(Boolean).join(" · ");
   return {
     id: "exit-ip",
     title: "出口 IP",
+    level: "pass",
+    conclusion: place,
+    process: `组织 ${info.org ?? "--"} · ISP ${info.isp ?? "--"} · 国家 ${info.country ?? "--"}`,
+    metrics: {
+      exitIp: info.ip,
+      countryCode: cc,
+      hosting: kind === "datacenter" ? true : info.hosting,
+      exitKind: kind,
+    },
+  };
+}
+
+/** 出口类型格：同一份出口查询的类型倾向，不再打网络。 */
+export function exitTypeCard(info: ExitIpInfo): CheckCard {
+  const kind = info.ip ? exitKindOf(info) : "insufficient";
+  const detail = exitTypeDetail(kind);
+  const suspected = kind === "datacenter" || kind === "transit";
+  const level: CheckLevel = suspected ? "warn" : "pass";
+  const process = [
+    info.ip ? `组织 ${info.org ?? "--"} · ISP ${info.isp ?? "--"}` : undefined,
+    detail[1],
+  ]
+    .filter(Boolean)
+    .join("\n");
+  if (kind === "datacenter" && info.hostingInferred) {
+    return {
+      id: "exit-type",
+      title: "出口类型",
+      level,
+      conclusion: detail.join("\n"),
+      process: `${process}\n机房判定：由组织名关键词推断（当前 IP 源未提供该字段）`,
+      suggestion: "机房 IP 可能导致部分 AI / 流媒体风控；可尝试住宅/家宽节点。",
+      metrics: { exitKind: kind, hosting: true, countryCode: countryCodeOf(info) },
+    };
+  }
+  return {
+    id: "exit-type",
+    title: "出口类型",
     level,
-    conclusion: `${info.ip} · ${info.countryCode ?? "?"} · ${info.ipTypeLabel}`,
-    process: processLines.join("\n"),
-    suggestion: info.hosting
+    conclusion: detail.join("\n"),
+    process,
+    suggestion: suspected
       ? "机房 IP 可能导致部分 AI / 流媒体风控；可尝试住宅/家宽节点。"
       : undefined,
     metrics: {
-      exitIp: info.ip,
-      countryCode: info.countryCode,
-      hosting: info.hosting,
+      exitKind: kind,
+      hosting: kind === "datacenter",
+      countryCode: countryCodeOf(info),
     },
   };
 }

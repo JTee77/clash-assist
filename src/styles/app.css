@@ -742,14 +742,14 @@ select {
   --nc-gap: 9px;
   /* 展开卡摘要区高度 */
   --nc-sum-h: 56px;
-  /* 上行按单行格高锁死；抽样带宽（第4格）可溢出侵入下行空位 */
+  /* 上行是单行格（连通 / 出口 IP / 出口类型 / 延迟）。抽样带宽在第二行第四格。 */
   --nc-grid-row1-h: 32px;
   /* 两行 metrics 区（源码量）；展开总高由 --nc-exp-h 锁死，本变量仅注释对照 */
   --nc-metrics-h: 66px;
   /* nc-full 上下 padding：8 + 9 */
   --nc-full-pad-y: 17px;
-  /* 展开锁死 = 两张收起卡 + 中间间距：68+9+68=145；超出裁切 */
-  --nc-exp-h: calc(var(--nc-h) * 2 + var(--nc-gap));
+  /* 展开 = 两张收起卡 + 间距，再加 10px，让第二行的两行带宽完整落在格子里。 */
+  --nc-exp-h: calc(var(--nc-h) * 2 + var(--nc-gap) + 10px);
   /* 软件行「刷新节点」左缘（content-inset + picker + gap）；近标题，非行最右 */
   --action-x: 376px;
   /* 主控尺寸与圆角 token：三大主按钮 / 软件下拉 / 旁路成功失败芯片共用 */
@@ -1546,23 +1546,16 @@ select {
   overflow: hidden;
 }
 .nc-grid {
-  /* 固定卡宽 ~298：上行 4（连通/出口/延迟/带宽）下行 3（流媒体/AI/商店），末项不单吊 */
+  /* 固定卡宽 ~298：上行 连通/出口 IP/出口类型/延迟，下行 流媒体/AI/商店/抽样带宽 */
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  /* 行距略收（原 2px → 1px），第二行略上提；上行锁单行，带宽可侵入下行空位 */
+  /* 行距略收。上行锁单行；第二行随抽样带宽的两行 ↓/↑ 长高，不再溢出到邻格。 */
   gap: 1px 6px;
   grid-template-rows: var(--nc-grid-row1-h) auto;
   align-items: start; /* 四格顶对齐 */
   align-content: start;
 }
-/* 抽样带宽：两行 ↓↑ 可突破上行行高，侵入下行空列，不把第二行顶下去 */
-.nc-cell:nth-child(4) {
-  z-index: 1;
-  overflow: visible;
-}
-.nc-cell:nth-child(4) .nc-cv {
-  overflow: visible;
-}
+/* 抽样带宽在第二行第四格，↓/↑ 两行留在格子里。 */
 /* 极简格子：点单项开外置面板（卡片 overflow:hidden，详情挂在 .nc-wrap 外） */
 .nc-wrap {
   position: relative;
@@ -1631,6 +1624,10 @@ select {
 .nc-dot-mini.unk {
   background: var(--unknown);
 }
+/* 格子没有值时不画点，占位还在，标题不跟着左移。 */
+.nc-dot-mini.none {
+  background: transparent;
+}
 /* 内容行：metrics 极简值，缩进到标题文字起点，放不下单行省略 */
 .nc-cv {
   margin-top: 3px;
@@ -1643,8 +1640,8 @@ select {
   overflow: visible;
   text-overflow: clip;
 }
-/* 抽样带宽：↓↑ 两行，仍可侵入下行空位 */
-.nc-cell:nth-child(4) .nc-cv {
+/* 抽样带宽：↓↑ 两行，换行但不出格 */
+.nc-cell-bw .nc-cv {
   white-space: pre-line;
   text-overflow: clip;
 }

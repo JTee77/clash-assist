@@ -36,10 +36,11 @@ function greenNodeCards(): CheckCard[] {
       upMbps: 20,
     }),
     ...svc,
-    card("exit-ip", "pass", "1.2.3.4 · US · 住宅线路", undefined, {
+    card("exit-ip", "pass", "1.2.3.4 · US\n出口类型：较像家宽", undefined, {
       exitIp: "1.2.3.4",
       countryCode: "US",
-      hosting: false,
+      hosting: null,
+      exitKind: "last-mile",
     }),
   ];
 }
@@ -63,7 +64,8 @@ describe("scoreNodeFromCards · metrics.downMbps", () => {
     );
     const r = scoreNodeFromCards("慢", cards);
     expect(r.breakdown.find((b) => b.key === "throughput")?.score).toBe(50);
-    expect(r.totalScore).toBe(84);
+    // thr 50 · 其余 100 · 出口较像家宽 65 → round(79.75) = 80
+    expect(r.totalScore).toBe(80);
     expect(r.stars).toBe(4);
   });
   it("hosting=null 且结论未判定时，过程里的 ISP / 机房字样不加住宅分也不降成机房", () => {
@@ -80,11 +82,12 @@ describe("scoreNodeFromCards · metrics.downMbps", () => {
     );
     const r = scoreNodeFromCards("证据不足", cards);
     const exit = r.breakdown.find((b) => b.key === "exit");
-    expect(exit?.score).not.toBe(95);
+    expect(exit?.score).toBe(50);
     expect(exit?.note).not.toContain("出口更像住宅线路");
     expect(exit?.score).not.toBe(55);
+    expect(exit?.score).not.toBe(95);
   });
-  it("metrics.hosting=true 按机房降分，无视文案「住宅」", () => {
+  it("metrics.hosting=true 与证据不足同分，文案里的「住宅」不加 95", () => {
     const cards = greenNodeCards().map((c) =>
       c.id === "exit-ip"
         ? card("exit-ip", "pass", "1.2.3.4 · US · 住宅线路", undefined, {
@@ -95,7 +98,8 @@ describe("scoreNodeFromCards · metrics.downMbps", () => {
         : c,
     );
     const r = scoreNodeFromCards("机房 metrics", cards);
-    expect(r.breakdown.find((b) => b.key === "exit")?.score).toBe(55);
+    expect(r.breakdown.find((b) => b.key === "exit")?.score).toBe(50);
+    expect(r.breakdown.find((b) => b.key === "exit")?.note).not.toContain("出口更像住宅线路");
   });
 });
 
@@ -125,18 +129,35 @@ describe("scoreNodeFromCards", () => {
     expect(r.breakdown.every((b) => b.score === 0)).toBe(true);
   });
 
-  // 手工核对算术：avail 100 · thr 100 · svc 100 · exit 95
-  // total = round(100*.25 + 100*.3 + 100*.3 + 95*.15) = round(99.25) = 99 → 5 星
-  it("全绿节点 → 5 星，总分 99（出口住宅封顶 95 拉低满分）", () => {
+  // avail 100 · thr 100 · svc 100 · exit 65
+  // total = round(94.75) = 95 → 5 星。65 比证据不足的 50 大约高 2 分。
+  it("全绿且较像家宽 → 5 星，总分 95（出口 65，不再是住宅 95）", () => {
     const r = scoreNodeFromCards("全优", greenNodeCards());
     expect(r.stars).toBe(5);
-    expect(r.totalScore).toBe(99);
-    expect(r.breakdown.find((b) => b.key === "exit")?.score).toBe(95);
+    expect(r.totalScore).toBe(95);
+    expect(r.breakdown.find((b) => b.key === "exit")?.score).toBe(65);
   });
 
-  // 机房出口：level pass 但命中「机房」关键词 → exit 55，不是住宅的 95
-  // total = round(100*.25 + 100*.3 + 100*.3 + 55*.15) = round(93.25) = 93 → 5 星（>=92）
-  it("机房出口降分但仍 5 星", () => {
+  it("旧文案写了住宅或家宽也不再给 95", () => {
+    const cards = greenNodeCards().map((c) =>
+      c.id === "exit-ip"
+        ? card("exit-ip", "pass", "1.2.3.4 · US · 住宅线路 家宽", undefined, {
+            exitIp: "1.2.3.4",
+            countryCode: "US",
+            hosting: false,
+          })
+        : c,
+    );
+    const r = scoreNodeFromCards("旧住宅文案", cards);
+    const exit = r.breakdown.find((b) => b.key === "exit");
+    expect(exit?.score).toBe(50);
+    expect(exit?.note).not.toContain("出口更像住宅线路");
+    // 100*.25 + 100*.3 + 100*.3 + 50*.15 = 92.5 → 93
+    expect(r.totalScore).toBe(93);
+  });
+
+  // 机房与证据不足都是 50，不罚分。total = round(92.5) = 93 → 5 星
+  it("疑似机房与证据不足都是 50，仍是 5 星", () => {
     const cards = greenNodeCards().map((c) =>
       c.id === "exit-ip"
         ? card("exit-ip", "pass", "1.2.3.4 · US · 机房 IP", undefined, {
@@ -147,13 +168,52 @@ describe("scoreNodeFromCards", () => {
         : c,
     );
     const r = scoreNodeFromCards("机房", cards);
-    expect(r.breakdown.find((b) => b.key === "exit")?.score).toBe(55);
+    expect(r.breakdown.find((b) => b.key === "exit")?.score).toBe(50);
     expect(r.totalScore).toBe(93);
     expect(r.stars).toBe(5);
   });
 
-  // 慢速：bandwidth ↓ 2 Mbps → mbps>=1.5 → thr 50；其余绿
-  // total = round(100*.25 + 50*.3 + 100*.3 + 95*.15) = round(25+15+30+14.25)=round(84.25)=84 → 4 星(>=78)
+  it("较像家宽的小幅加分盖不过明显更快、但类型不明的节点", () => {
+    const fastSilent = greenNodeCards().map((c) => {
+      if (c.id === "bandwidth") {
+        return card("bandwidth", "pass", "快", undefined, { downMbps: 60, upMbps: 20 });
+      }
+      if (c.id === "exit-ip") {
+        return card("exit-ip", "pass", "1.2.3.4 · HK", undefined, {
+          exitIp: "1.2.3.4",
+          countryCode: "HK",
+          hosting: null,
+          exitKind: "insufficient",
+        });
+      }
+      return c;
+    });
+    const slowerHome = greenNodeCards().map((c) => {
+      if (c.id === "bandwidth") {
+        return card("bandwidth", "pass", "慢一档", undefined, { downMbps: 20, upMbps: 5 });
+      }
+      if (c.id === "exit-ip") {
+        return card("exit-ip", "pass", "出口类型：较像家宽", undefined, {
+          exitIp: "9.9.9.9",
+          countryCode: "HK",
+          hosting: null,
+          exitKind: "last-mile",
+        });
+      }
+      return c;
+    });
+    const fast = scoreNodeFromCards("快但类型不明", fastSilent);
+    const slow = scoreNodeFromCards("较慢但较像家宽", slowerHome);
+    expect(fast.breakdown.find((b) => b.key === "exit")?.score).toBe(50);
+    expect(slow.breakdown.find((b) => b.key === "exit")?.score).toBe(65);
+    // 快：round(92.5)=93。慢：20Mbps→吞吐 88，round(25+26.4+30+9.75)=91。
+    expect(fast.totalScore).toBe(93);
+    expect(slow.totalScore).toBe(91);
+    expect(slow.totalScore).toBeLessThan(fast.totalScore);
+  });
+
+  // 慢速：bandwidth ↓ 2 Mbps → thr 50；出口较像家宽 65
+  // total = round(25+15+30+9.75)=80 → 4 星(>=78)
   it("吞吐偏慢把星级从 5 拉到 4", () => {
     const cards = greenNodeCards().map((c) =>
       c.id === "bandwidth"
@@ -164,7 +224,7 @@ describe("scoreNodeFromCards", () => {
         : c,
     );
     const r = scoreNodeFromCards("慢", cards);
-    expect(r.totalScore).toBe(84);
+    expect(r.totalScore).toBe(80);
     expect(r.stars).toBe(4);
   });
 });
@@ -331,13 +391,15 @@ describe("scoreNodeFromCards · 未验证态剔除与权重归一", () => {
       unverifiedCard("reachability", "未验证：未取到可用代理口"),
       card("bandwidth", "pass", "带宽抽样 ↓ 60 Mbps"),
       ...SERVICE_IDS.map((id) => card(id, "pass", "可访问")),
-      card("exit-ip", "pass", "1.2.3.4 · US · 住宅线路"),
+      card("exit-ip", "pass", "1.2.3.4 · US\n出口类型：较像家宽", undefined, {
+        exitKind: "last-mile",
+      }),
     ];
     // 剔除 avail：measuredWeight=0.3+0.3+0.15=0.75
-    // total = round((100*.3 + 100*.3 + 95*.15) / 0.75) = round(74.25/0.75) = 99 → 5 星
+    // total = round((100*.3 + 100*.3 + 65*.15) / 0.75) = round(69.75/0.75) = 93 → 5 星
     const r = scoreNodeFromCards("仅连通性未验证", cards);
     expect(r.stars).toBe(5);
-    expect(r.totalScore).toBe(99);
+    expect(r.totalScore).toBe(93);
     expect(
       r.breakdown.find((b) => b.key === "availability")?.note,
     ).toContain("未验证");
@@ -348,12 +410,12 @@ describe("scoreNodeFromCards · 未验证态剔除与权重归一", () => {
       card("reachability", "pass", "4/4 境外探测点能通"),
       card("bandwidth", "pass", "↓ 60 Mbps"),
       ...SERVICE_IDS.map((id) => unverifiedCard(id, "未验证")),
-      card("exit-ip", "pass", "住宅线路"),
+      card("exit-ip", "pass", "出口类型：较像家宽", undefined, { exitKind: "last-mile" }),
     ];
     // 剔除 services：measuredWeight=0.25+0.3+0.15=0.7
-    // total = round((100*.25 + 100*.3 + 95*.15) / 0.7) = round(69.25/0.7) = 99 → 5 星
+    // (25+30+9.75)/0.7 浮点落在 92.5 之下，round 得 92 → 仍是 5 星（>=92）
     const r = scoreNodeFromCards("服务面未验证", cards);
-    expect(r.totalScore).toBe(99);
+    expect(r.totalScore).toBe(92);
     expect(r.stars).toBe(5);
   });
 

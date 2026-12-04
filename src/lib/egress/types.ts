@@ -1,5 +1,13 @@
 export type CheckLevel = "pass" | "warn" | "fail" | "unknown" | "running";
 
+/**
+ * 出口地址类型倾向。
+ * datacenter：机房/云关键词。transit：过境或批发网络。两者卡片都写「疑似机房」。
+ * last-mile：零售最后一公里，「较像家宽」。
+ * insufficient：现有信息不够，卡片不写类型，也不是检测失败。
+ */
+export type ExitKind = "datacenter" | "transit" | "last-mile" | "insufficient";
+
 /** Structured numbers/flags for scoring & UI — prefer over parsing conclusion text. */
 export type CheckCardMetrics = {
   /** Bandwidth sample (Mbps). */
@@ -10,7 +18,16 @@ export type CheckCardMetrics = {
   /** Exit IP card. */
   exitIp?: string | null;
   countryCode?: string | null;
+  /**
+   * true：组织名命中机房关键词（疑似机房）。
+   * null / false：没有这层证据。false 不是家宽，家宽只看 `exitKind === "last-mile"`。
+   */
   hosting?: boolean | null;
+  /**
+   * 出口类型倾向。datacenter 与 last-mile 同时成立时取 datacenter。
+   * insufficient：证据不足，卡片不标类型。
+   */
+  exitKind?: ExitKind | null;
   /** Unlock / service cards. */
   unlockSupported?: boolean;
   unlockLevel?: string | null;
@@ -66,12 +83,15 @@ export interface ExitIpInfo {
   org: string | null;
   isp: string | null;
   /**
-   * true：关键词命中，疑似机房。null：证据不足（没命中、组织名为空，或来源没有权威字段）。
-   * 不把 false 当作住宅；当前 TLS 源也不会写出 false。
+   * true：关键词命中，疑似机房。null：没有机房关键词。
+   * 不把 false / null 当作家宽；家宽只看 exitKind === "last-mile"。
    */
   hosting: boolean | null;
   /** true when `hosting` was keyword-inferred (TLS sources don't provide it) */
   hostingInferred?: boolean;
+  /** 较像家宽 / 疑似机房 / 证据不足。缺省与 insufficient 一样，不标类型。 */
+  exitKind?: ExitKind;
+  /** 疑似机房、较像家宽，或证据不足时的空串。失败占位仍是 "--"。 */
   ipTypeLabel: string;
 }
 

@@ -6,6 +6,7 @@ import {
   extractUnlockRegion,
   isServiceSummaryId,
 } from "./serviceSummary";
+import { NODE_PLACEHOLDERS } from "../runner/placeholders";
 
 function card(
   id: string,
@@ -113,6 +114,19 @@ describe("summarizeServiceCards", () => {
     expect(stream.conclusion).toContain("TikTok：通 · JP");
     expect(stream.conclusion).toContain("Spotify：不通");
     expect(stream.conclusion).toContain("Prime Video：通 · US");
+  });
+
+  it("出口类型紧跟出口 IP，抽样带宽落在商店后面", () => {
+    expect(summarizeServiceCards(NODE_PLACEHOLDERS).map((c) => c.id)).toEqual([
+      "reachability",
+      "exit-ip",
+      "exit-type",
+      "latency",
+      "svc-streaming",
+      "svc-ai",
+      "svc-store",
+      "bandwidth",
+    ]);
   });
 
   it("幂等：已是汇总卡不再拆", () => {

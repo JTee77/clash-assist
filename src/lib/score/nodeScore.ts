@@ -131,34 +131,50 @@ function scoreServices(cards: CheckCard[]): {
   };
 }
 
+/**
+ * 出口类型分。权重 15%，所以 65 和 50 的差距大约是总分 +2。
+ * 较像家宽 65；疑似机房和证据不足都是 50（机房不自动扣分）。
+ * 结论里出现「住宅 / 家宽」不再给 95。
+ */
+function exitScoreKind(exit: CheckCard): "datacenter" | "transit" | "last-mile" | "insufficient" {
+  const metrics = exit.metrics;
+  const hostingPresent =
+    !!metrics && Object.prototype.hasOwnProperty.call(metrics, "hosting");
+  if (metrics?.exitKind === "transit") return "transit";
+  if (metrics?.hosting === true || metrics?.exitKind === "datacenter") return "datacenter";
+  if (metrics?.exitKind === "last-mile") return "last-mile";
+  if (metrics?.exitKind === "insufficient") return "insufficient";
+  const conclusion = exit.conclusion ?? "";
+  // 指标已经给出（含明确的 null）就只信指标和结论，不再扫过程。
+  // 过程行会提到「机房判定」，证据不足时不能据此扣成机房。
+  const text = hostingPresent ? conclusion : `${conclusion} ${exit.process ?? ""}`;
+  if (!hostingPresent && /过境|批发|transit|wholesale/i.test(text)) return "transit";
+  if (!hostingPresent && /机房|DCH|hosting/i.test(text)) return "datacenter";
+  if (/较像家宽/.test(conclusion)) return "last-mile";
+  return "insufficient";
+}
+
 function scoreExit(cards: CheckCard[]): {
   score: number;
   note: string;
   measured: boolean;
 } {
   const exit = card(cards, "exit-ip");
-  if (exit?.unverified) return { score: 0, note: "未验证：未取得代理出口信息", measured: false };
-  if (!exit) return { score: 40, note: "未拿到出口信息", measured: true };
-  if (exit.level === "fail") return { score: 0, note: exit.conclusion, measured: true };
-  const hostingMetric = exit.metrics?.hosting;
-  const hostingMetricPresent =
-    !!exit.metrics && Object.prototype.hasOwnProperty.call(exit.metrics, "hosting");
-  const conclusion = exit.conclusion ?? "";
-  // 过程行固定带字段名「ISP」，证据不足时也可能提到机房关键词。
-  // 指标已经给出（含明确的 null）就只信指标和结论，不再扫过程。
-  const text = hostingMetricPresent ? conclusion : `${conclusion} ${exit.process ?? ""}`;
-  const hosting =
-    hostingMetric === true ||
-    (!hostingMetricPresent && /机房|DCH|hosting/i.test(text));
-  // hosting === false 不是住宅证据。只有结论明确写了住宅/家宽才加分。
-  const residential = /住宅|家宽/.test(conclusion) && !/未判定/.test(conclusion);
-  if (exit.level === "pass" && residential && !hosting) {
-    return { score: 95, note: "出口更像住宅线路", measured: true };
+  const typed = card(cards, "exit-type");
+  if (exit?.unverified || typed?.unverified) {
+    return { score: 0, note: "未验证：未取得代理出口信息", measured: false };
   }
-  if (hosting) {
-    return { score: 55, note: "出口更像机房地址，有的网站会更挑剔", measured: true };
+  if (!exit && !typed) return { score: 40, note: "未拿到出口信息", measured: true };
+  if (exit?.level === "fail") return { score: 0, note: exit.conclusion, measured: true };
+  // 类型格优先。没有类型格时沿用出口 IP 卡上的 exitKind（旧结果）。
+  const kind = exitScoreKind(typed ?? exit!);
+  if (kind === "last-mile") {
+    return { score: 65, note: "出口较像家宽，只小幅计入评分", measured: true };
   }
-  return { score: levelToScore(exit.level), note: exit.conclusion, measured: true };
+  if (kind === "datacenter" || kind === "transit") {
+    return { score: 50, note: "出口疑似机房，不因此加减分", measured: true };
+  }
+  return { score: 50, note: "出口类型证据不足，不因此加减分", measured: true };
 }
 
 function mapStars(total: number, dead: boolean): NodeStars {

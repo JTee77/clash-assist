@@ -3,8 +3,8 @@ import type { CheckCard } from "../egress/types";
 export const NODE_PLACEHOLDERS: CheckCard[] = [
   { id: "reachability", title: "连通性", level: "unknown", conclusion: "尚未检测" },
   { id: "exit-ip", title: "出口 IP", level: "unknown", conclusion: "尚未检测" },
+  { id: "exit-type", title: "出口类型", level: "unknown", conclusion: "尚未检测" },
   { id: "latency", title: "延迟采样", level: "unknown", conclusion: "尚未检测" },
-  { id: "bandwidth", title: "抽样带宽", level: "unknown", conclusion: "尚未检测" },
   { id: "gemini", title: "Gemini", level: "unknown", conclusion: "尚未检测" },
   { id: "chatgpt", title: "ChatGPT", level: "unknown", conclusion: "尚未检测" },
   { id: "netflix", title: "Netflix", level: "unknown", conclusion: "尚未检测" },
@@ -15,6 +15,7 @@ export const NODE_PLACEHOLDERS: CheckCard[] = [
   { id: "prime-video", title: "Prime Video", level: "unknown", conclusion: "尚未检测" },
   { id: "app-store", title: "App Store", level: "unknown", conclusion: "尚未检测" },
   { id: "google-play", title: "Google Play", level: "unknown", conclusion: "尚未检测" },
+  { id: "bandwidth", title: "抽样带宽", level: "unknown", conclusion: "尚未检测" },
 ];
 
 export const ENV_PLACEHOLDERS: CheckCard[] = [

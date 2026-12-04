@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { CheckCard, CheckLevel } from "./types";
-import { formatCardBrief } from "./cardBrief";
+import { compactDotClass, formatCardBrief } from "./cardBrief";
 
 function card(
   id: string,
@@ -13,61 +13,85 @@ function card(
 }
 
 describe("formatCardBrief", () => {
-  it("exit-ip：国码 + 机房/家宽；失败无出口；IP 不进卡内", () => {
+  it("出口 IP 只写地区；出口类型只写倾向；没有地区或倾向时留空", () => {
     expect(
       formatCardBrief(
-        card("exit-ip", "pass", "1.2.3.4 · US · 住宅(ISP)", {
+        card("exit-ip", "pass", "1.2.3.4 · United States", {
           exitIp: "1.2.3.4",
           countryCode: "us",
-          hosting: false,
         }),
       ),
-    ).toBe("US · 家宽");
+    ).toBe("US");
     expect(
       formatCardBrief(
-        card("exit-ip", "warn", "9.9.9.9 · JP · 疑似机房", {
-          exitIp: "9.9.9.9",
-          countryCode: "JP",
-          hosting: true,
+        card("exit-ip", "pass", "1.2.3.4", {
+          exitIp: "1.2.3.4",
+          countryCode: null,
         }),
       ),
-    ).toBe("JP · 机房");
+    ).toBe("");
     expect(
       formatCardBrief(
         card("exit-ip", "fail", "无法获取出口 IP", {
           exitIp: null,
           countryCode: null,
-          hosting: null,
         }),
       ),
     ).toBe("无出口");
+    const region = formatCardBrief(
+      card("exit-ip", "pass", "1.2.3.4 · US", {
+        exitIp: "1.2.3.4",
+        countryCode: "US",
+      }),
+    );
+    expect(region).toBe("US");
+    expect(region).not.toContain("1.2.3.4");
+    expect(region).not.toMatch(/较像家宽|疑似机房|未判定|\?/);
+
     expect(
       formatCardBrief(
-        card("exit-ip", "pass", "1.2.3.4 · US · 住宅", {
-          exitIp: "1.2.3.4",
-          countryCode: "US",
-          hosting: false,
-        }),
+        card("exit-type", "pass", "出口类型：较像家宽", { exitKind: "last-mile" }),
       ),
-    ).not.toContain("1.2.3.4");
+    ).toBe("较像家宽");
     expect(
       formatCardBrief(
-        card("exit-ip", "unknown", "23.106.130.20 · CA · 未判定", {
-          exitIp: "23.106.130.20",
-          countryCode: "CA",
-          hosting: null,
-        }),
+        card("exit-type", "warn", "出口类型：疑似机房", { exitKind: "datacenter" }),
       ),
-    ).toBe("CA · 未判定");
+    ).toBe("疑似机房");
     expect(
       formatCardBrief(
-        card("exit-ip", "unknown", "96.45.186.222 · US · 未判定", {
-          exitIp: "96.45.186.222",
-          countryCode: "US",
-          hosting: false,
-        }),
+        card("exit-type", "warn", "出口类型：疑似机房", { exitKind: "transit" }),
       ),
-    ).toBe("US · 未判定");
+    ).toBe("疑似机房");
+    const silent = formatCardBrief(
+      card("exit-type", "pass", "出口类型：现有信息不足以判断", { exitKind: "insufficient" }),
+    );
+    expect(silent).toBe("");
+    expect(silent).not.toMatch(/未判定|未知|失败/);
+    expect(
+      formatCardBrief(
+        card("exit-type", "pass", "没有出口", { exitKind: "insufficient", exitIp: null }),
+      ),
+    ).toBe("");
+  });
+
+  it("空值格子不画通过点；有值或检测中仍按状态上色", () => {
+    const blankType = formatCardBrief(
+      card("exit-type", "pass", "出口类型：现有信息不足以判断", { exitKind: "insufficient" }),
+    );
+    const blankRegion = formatCardBrief(
+      card("exit-ip", "pass", "203.0.113.30", { exitIp: "203.0.113.30", countryCode: null }),
+    );
+    expect(blankType).toBe("");
+    expect(blankRegion).toBe("");
+    expect(compactDotClass("pass", blankType)).toBe("none");
+    expect(compactDotClass("pass", blankRegion)).toBe("none");
+    expect(compactDotClass("pass", blankType)).not.toBe("ok");
+    expect(compactDotClass("pass", "较像家宽")).toBe("ok");
+    expect(compactDotClass("warn", "疑似机房")).toBe("warn");
+    expect(compactDotClass("fail", "无出口")).toBe("fail");
+    expect(compactDotClass("running", "检测中")).toBe("run");
+    expect(compactDotClass("running", "")).toBe("run");
   });
 
   it("latency：N ms 或失败", () => {

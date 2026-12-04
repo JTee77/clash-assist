@@ -1,4 +1,4 @@
-import type { CheckCard } from "./types";
+import type { CheckCard, CheckLevel } from "./types";
 
 /** Mbps 简写（卡内格子用；去尾随 0，避免 ↓60.0 占位）。 */
 function fmtMbps(v: number): string {
@@ -18,6 +18,26 @@ function shortConclusion(card: CheckCard, max = 12): string {
 }
 
 /**
+ * 紧凑格子的状态点。值为空且不在检测中时不画点（none），
+ * 避免证据不足的格子看起来像一次通过。检测中仍是蓝点。
+ */
+export function compactDotClass(level: CheckLevel, brief: string): string {
+  if (level !== "running" && !brief.trim()) return "none";
+  switch (level) {
+    case "pass":
+      return "ok";
+    case "warn":
+      return "warn";
+    case "fail":
+      return "fail";
+    case "running":
+      return "run";
+    default:
+      return "unk";
+  }
+}
+
+/**
  * 节点卡展开格的极简文案：优先 CheckCard.metrics，不把长 conclusion 塞进格子。
  * 完整 conclusion / process / suggestion 留给外置详情面板。
  */
@@ -31,17 +51,20 @@ export function formatCardBrief(card: CheckCard): string {
     if (card.level === "fail" && (m?.exitIp == null || m?.exitIp === "")) {
       return "无出口";
     }
-    if (m && (m.countryCode || m.hosting != null)) {
-      const cc = (m.countryCode ?? "?").toUpperCase();
-      if (m.hosting === true) return `${cc} · 机房`;
-      // 走到这里 hosting 不是 true。false 只表示「没标成机房」，不能默认家宽。
-      // 家宽只在结论已经写明住宅/家宽时沿用那句正面结论。
-      const text = card.conclusion ?? "";
-      if (/住宅|家宽/.test(text) && !/未判定/.test(text)) {
-        return `${cc} · 家宽`;
-      }
-      return `${cc} · 未判定`;
+    const cc = typeof m?.countryCode === "string" ? m.countryCode.trim() : "";
+    if (cc && cc !== "?") return cc.toUpperCase();
+    // 有 IP 但没有地区：留空，不写「?」。
+    if (m?.exitIp) return "";
+    return shortConclusion(card);
+  }
+
+  if (id === "exit-type") {
+    if (m?.exitKind === "last-mile") return "较像家宽";
+    if (m?.exitKind === "datacenter" || m?.exitKind === "transit" || m?.hosting === true) {
+      return "疑似机房";
     }
+    // 证据不足或没有出口：标题还在，值留空。不写「未判定」。
+    if (m && ("exitKind" in m || m.hosting != null)) return "";
     return shortConclusion(card);
   }
 
