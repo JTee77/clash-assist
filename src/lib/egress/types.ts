@@ -42,10 +42,10 @@ export type CheckCardMetrics = {
   siteExits?: { id: string; title: string; ip: string | null }[];
   /**
    * True when two or more observed exits (the main lookup and site echoes) are not the same address.
-   * Compact hint only. Does not change exit type or score.
+   * Explained in the expanded exit-IP conclusion. Does not change the compact cell, exit type, or score.
    */
   exitInconsistent?: boolean;
-  /** True when both an IPv4 and an IPv6 address were observed. Compact hint only. */
+  /** True when both an IPv4 and an IPv6 address were observed. Expanded detail only. */
   dualStack?: boolean;
   /**
    * Registration country vs usage country, only when both exist and differ.

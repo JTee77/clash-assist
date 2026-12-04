@@ -139,7 +139,7 @@ describe("紧凑格子与详情", () => {
     expect(score?.score).toBe(65);
   });
 
-  it("站点出口不一致时，格子在地区后加「不一」，类型和分数不变", () => {
+  it("站点出口不一致时，格子仍只写地区，详情保留说明，类型和分数不变", () => {
     const { exit, typed, score } = painted(baseInfo(), {
       samples: sites("203.0.113.10", "198.51.100.9", null),
       ipv4: "203.0.113.10",
@@ -147,7 +147,8 @@ describe("紧凑格子与详情", () => {
       registeredCountry: "JP",
       usageCountry: "JP",
     });
-    expect(formatCardBrief(exit)).toBe("JP · 不一");
+    expect(formatCardBrief(exit)).toBe("JP");
+    expect(formatCardBrief(exit)).not.toMatch(/不一|双栈/);
     expect(formatCardBrief(exit)).not.toContain("198.51.100.9");
     expect(exit.conclusion).toContain("看到的出口地址不一致。");
     expect(exit.conclusion).toContain("ChatGPT：198.51.100.9");
@@ -157,7 +158,7 @@ describe("紧凑格子与详情", () => {
     expect(score?.score).toBe(65);
   });
 
-  it("只有 IPv4 与同时看到 IPv6 分别决定要不要写「双栈」", () => {
+  it("只有 IPv4 与同时看到 IPv6 都不改紧凑格，双栈说明留在详情", () => {
     const v4 = painted(baseInfo(), {
       samples: sites("203.0.113.10", "203.0.113.10", null),
       ipv4: "203.0.113.10",
@@ -177,14 +178,15 @@ describe("紧凑格子与详情", () => {
     expect(v4.exit.conclusion).toContain("IPv4：203.0.113.10");
     expect(v4.exit.conclusion).toContain("IPv6：无");
     expect(v4.exit.conclusion).not.toContain("同时看到 IPv4 和 IPv6。");
-    expect(formatCardBrief(both.exit)).toBe("JP · 双栈");
+    expect(formatCardBrief(both.exit)).toBe("JP");
+    expect(formatCardBrief(both.exit)).not.toMatch(/不一|双栈/);
     expect(both.exit.conclusion).toContain("IPv6：2001:db8::1");
     expect(both.exit.conclusion).toContain("同时看到 IPv4 和 IPv6。");
     expect(both.exit.metrics?.dualStack).toBe(true);
     expect(both.score?.score).toBe(65);
   });
 
-  it("不一致且双栈同时出现时，短提示叠在地区后面", () => {
+  it("不一致且双栈同时出现时，紧凑格仍只写地区", () => {
     const { exit } = painted(baseInfo(), {
       samples: sites("203.0.113.10", "198.51.100.9", null),
       ipv4: "203.0.113.10",
@@ -192,7 +194,10 @@ describe("紧凑格子与详情", () => {
       registeredCountry: "JP",
       usageCountry: "JP",
     });
-    expect(formatCardBrief(exit)).toBe("JP · 不一 · 双栈");
+    expect(formatCardBrief(exit)).toBe("JP");
+    expect(formatCardBrief(exit)).not.toMatch(/不一|双栈/);
+    expect(exit.conclusion).toContain("看到的出口地址不一致。");
+    expect(exit.conclusion).toContain("同时看到 IPv4 和 IPv6。");
   });
 
   it("注册地和使用地不同只写在出口详情，不进类型格，也不改 65 / 50 / 50", () => {
@@ -267,8 +272,9 @@ describe("紧凑格子与详情", () => {
       registeredCountry: null,
       usageCountry: null,
     });
-    expect(formatCardBrief(hinted)).toBe("不一");
-    expect(formatCardBrief(hinted)).not.toMatch(/\?|203\.0\.113/);
+    expect(formatCardBrief(hinted)).toBe("");
+    expect(formatCardBrief(hinted)).not.toMatch(/\?|不一|双栈|203\.0\.113/);
+    expect(hinted.conclusion).toContain("看到的出口地址不一致。");
 
     const missing = annotateExitIpCard(
       exitIpCard({
@@ -454,7 +460,7 @@ describe("节点深测把站点出口和双栈写回出口 IP 格", () => {
     expect(urls().some((url) => url.startsWith("http://"))).toBe(false);
   });
 
-  it("站点出口不一致且出现 IPv6：格子加短提示，证据不足仍是空类型、出口分 50", async () => {
+  it("站点出口不一致且出现 IPv6：格子仍只写地区，证据不足仍是空类型、出口分 50", async () => {
     install({
       org: "IT7 Networks Inc",
       isp: "IT7 Networks Inc",
@@ -470,7 +476,8 @@ describe("节点深测把站点出口和双栈写回出口 IP 格", () => {
     const report = await runNodeDiagnostics(undefined, { mixedPort: 7897 });
     const exit = report.cards.find((card) => card.id === "exit-ip");
     const typed = report.cards.find((card) => card.id === "exit-type");
-    expect(formatCardBrief(exit!)).toBe("CA · 不一 · 双栈");
+    expect(formatCardBrief(exit!)).toBe("CA");
+    expect(formatCardBrief(exit!)).not.toMatch(/不一|双栈/);
     expect(formatCardBrief(exit!)).not.toContain("198.51.100.9");
     expect(exit?.conclusion).toContain("ChatGPT：198.51.100.9");
     expect(exit?.conclusion).toContain("IPv6：2001:db8::9");
