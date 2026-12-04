@@ -37,6 +37,8 @@ pub const EGRESS_FETCH_HOSTS: &[&str] = &[
     "api.ipify.org",
     "api64.ipify.org",
     "ipv6.icanhazip.com",
+    // 已取得的出口地址的注册地（whois country）。不是第二台控制器，也不是新的测速站点。
+    "stat.ripe.net",
     // 连通性 / 延迟 / 分流
     "www.gstatic.com",
     "www.google.com",

@@ -32,6 +32,26 @@ export type CheckCardMetrics = {
   unlockSupported?: boolean;
   unlockLevel?: string | null;
   unlockRegion?: string | null;
+  /**
+   * Exit address echoed by this probe's own response (Cloudflare `ip=`).
+   * Set on a representative site card. null means that response had no echo.
+   * Not an exit type and not a score input.
+   */
+  siteExitIp?: string | null;
+  /** Representative per-site exits. Only on the exit-ip card. */
+  siteExits?: { id: string; title: string; ip: string | null }[];
+  /**
+   * True when two or more observed exits (the main lookup and site echoes) are not the same address.
+   * Compact hint only. Does not change exit type or score.
+   */
+  exitInconsistent?: boolean;
+  /** True when both an IPv4 and an IPv6 address were observed. Compact hint only. */
+  dualStack?: boolean;
+  /**
+   * Registration country vs usage country, only when both exist and differ.
+   * Weak detail hint. Never an exit type and never a score input.
+   */
+  registrationMismatch?: { registered: string; used: string } | null;
 };
 
 export interface CheckCard {
@@ -108,6 +128,11 @@ export interface UnlockResult {
   probed?: string[];
   /** What we explicitly did not probe */
   notProbed?: string[];
+  /**
+   * Exit address echoed by this probe's own response, when it had one.
+   * null means the response was read and did not include an exit address.
+   */
+  echoedExitIp?: string | null;
 }
 
 export interface EgressReport {

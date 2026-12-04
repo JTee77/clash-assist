@@ -1645,6 +1645,11 @@ select {
   white-space: pre-line;
   text-overflow: clip;
 }
+/* 出口 IP 偶尔带「不一 / 双栈」。单行放不下时省略，完整句子在详情里。 */
+.nc-cell-exit .nc-cv {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .nc-cv.ok {
   color: var(--pass);
 }

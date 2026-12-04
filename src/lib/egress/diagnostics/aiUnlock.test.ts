@@ -94,7 +94,7 @@ describe("probeChatgptUnlock", () => {
     spy.mockResolvedValueOnce({
       ok: true,
       status: 200,
-      text: "fl=1\nloc=SG\n",
+      text: "fl=1\nip=203.0.113.10\nloc=SG\n",
       via: "rust",
     });
     spy.mockResolvedValueOnce({
@@ -109,6 +109,8 @@ describe("probeChatgptUnlock", () => {
     expect(r.status).toBe("可用（SG）");
     const c = unlockCard("chatgpt", "ChatGPT", r);
     expect(c.metrics?.unlockRegion).toBe("SG");
+    expect(c.metrics?.siteExitIp).toBe("203.0.113.10");
+    expect(r.echoedExitIp).toBe("203.0.113.10");
     expect(c.process).toContain("出口提示地区：SG");
     expect(formatMemberUnlockLine(c)).toBe("ChatGPT：通 · SG");
   });
@@ -118,7 +120,7 @@ describe("probeChatgptUnlock", () => {
     spy.mockResolvedValueOnce({
       ok: true,
       status: 200,
-      text: "fl=1\nloc=JP\n",
+      text: "fl=1\nip=198.51.100.9\nloc=JP\n",
       via: "rust",
     });
     spy.mockResolvedValueOnce({
@@ -138,6 +140,8 @@ describe("probeChatgptUnlock", () => {
     expect(c.level).toBe("fail");
     expect(c.conclusion).toBe("不可用");
     expect(c.metrics?.unlockRegion ?? null).toBeNull();
+    expect(c.metrics?.siteExitIp).toBe("198.51.100.9");
+    expect(c.conclusion).not.toContain("198.51.100.9");
     expect(c.process ?? "").not.toContain("JP");
     expect(c.process ?? "").not.toContain("出口提示地区");
     expect(formatMemberUnlockLine(c)).toBe("ChatGPT：不通");
