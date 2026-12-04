@@ -30,9 +30,21 @@ export const ENV_CARD_IDS = [
 export type EnvRunOptions = {
   mixedPort?: number | null;
   mihomoConfig?: ControllerConfig | null;
-  /** 若已有出口信息可传入，避免重复拉取 */
+  /**
+   * 同一次运行里刚拿到的出口可传入，避免重复拉取。
+   * 「重新检查环境」和 CLI 传 null，每次现拉。
+   * 只有 `ip` 非空才复用。失败探测留下的 `{ ip: null }` 是对象，不能因此跳过拉取。
+   */
   exitIp?: ExitIpInfo | null;
 };
+
+/** 先前出口里确实有地址时才复用。空串、空白、null 都视为没有。 */
+function reusableExitIp(exit: ExitIpInfo | null | undefined): ExitIpInfo | null {
+  if (!exit) return null;
+  const ip = exit.ip?.trim() ?? "";
+  if (!ip) return null;
+  return exit;
+}
 
 export async function runEnvDiagnostics(
   onCard?: (card: CheckCard) => void,
@@ -45,7 +57,7 @@ export async function runEnvDiagnostics(
     return c;
   };
 
-  let exit = options?.exitIp ?? null;
+  let exit = reusableExitIp(options?.exitIp);
   if (!exit) {
     const exitAc = new AbortController();
     let exitTimer: ReturnType<typeof setTimeout> | undefined;

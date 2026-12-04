@@ -51,19 +51,11 @@ export function formatCardBrief(card: CheckCard): string {
     if (card.level === "fail" && (m?.exitIp == null || m?.exitIp === "")) {
       return "无出口";
     }
-    const hintParts: string[] = [];
-    if (m?.exitInconsistent) hintParts.push("不一");
-    if (m?.dualStack) hintParts.push("双栈");
-    const hint = hintParts.join(" · ");
-    const withHint = (base: string) => {
-      if (!hint || base === "无出口" || base === "检测中") return base;
-      return base ? `${base} · ${hint}` : hint;
-    };
     const cc = typeof m?.countryCode === "string" ? m.countryCode.trim() : "";
-    if (cc && cc !== "?") return withHint(cc.toUpperCase());
-    // 有 IP 但没有地区：地区留空。只有出口不一致或出现第二地址族时才加短提示。
-    if (m?.exitIp) return withHint("");
-    return withHint(shortConclusion(card));
+    if (cc && cc !== "?") return cc.toUpperCase();
+    // 有 IP 但没有地区：格子留空。不一致和双栈只写在展开详情里。
+    if (m?.exitIp) return "";
+    return shortConclusion(card);
   }
 
   if (id === "exit-type") {
