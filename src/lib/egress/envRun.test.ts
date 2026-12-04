@@ -78,7 +78,7 @@ describe("runEnvDiagnostics 只复用带地址的先前出口", () => {
   });
 
   it("ip 为 null 的出口对象不能因为对象本身为真而跳过拉取", async () => {
-    // 节点探测失败会留下这种占位。GUI 重新检查环境会把它原样传进来。
+    // 节点探测失败会留下这种占位。调用方若把它传进来，也不能跳过拉取。
     const stub = exit(null);
     expect(stub).toBeTruthy();
     await runEnvDiagnostics(undefined, { mixedPort: 7897, exitIp: stub });

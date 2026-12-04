@@ -31,7 +31,8 @@ export type EnvRunOptions = {
   mixedPort?: number | null;
   mihomoConfig?: ControllerConfig | null;
   /**
-   * 已有出口信息可传入，避免重复拉取。
+   * 同一次运行里刚拿到的出口可传入，避免重复拉取。
+   * 「重新检查环境」和 CLI 传 null，每次现拉。
    * 只有 `ip` 非空才复用。失败探测留下的 `{ ip: null }` 是对象，不能因此跳过拉取。
    */
   exitIp?: ExitIpInfo | null;
