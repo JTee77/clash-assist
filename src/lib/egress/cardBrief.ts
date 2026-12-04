@@ -31,16 +31,14 @@ export function formatCardBrief(card: CheckCard): string {
     if (card.level === "fail" && (m?.exitIp == null || m?.exitIp === "")) {
       return "无出口";
     }
-    if (m && (m.countryCode || m.hosting != null)) {
+    if (m && (m.countryCode || m.hosting != null || m.exitKind)) {
       const cc = (m.countryCode ?? "?").toUpperCase();
-      if (m.hosting === true) return `${cc} · 机房`;
-      // 走到这里 hosting 不是 true。false 只表示「没标成机房」，不能默认家宽。
-      // 家宽只在结论已经写明住宅/家宽时沿用那句正面结论。
-      const text = card.conclusion ?? "";
-      if (/住宅|家宽/.test(text) && !/未判定/.test(text)) {
-        return `${cc} · 家宽`;
-      }
-      return `${cc} · 未判定`;
+      // 格子大约 55px、11px 加粗且不换行，放不下「较像家宽 / 疑似机房」。
+      // 这里只用短词；语气更稳的说法留在详情结论里。
+      // 证据不足只留地区，不写「未判定」。机房优先于家宽。
+      if (m.hosting === true || m.exitKind === "datacenter") return `${cc} · 机房`;
+      if (m.exitKind === "last-mile") return `${cc} · 家宽`;
+      return cc;
     }
     return shortConclusion(card);
   }

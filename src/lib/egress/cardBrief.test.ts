@@ -13,25 +13,37 @@ function card(
 }
 
 describe("formatCardBrief", () => {
-  it("exit-ip：国码 + 机房/家宽；失败无出口；IP 不进卡内", () => {
+  it("exit-ip：有倾向才带类型；证据不足只留地区；失败无出口；IP 不进卡内", () => {
     expect(
       formatCardBrief(
-        card("exit-ip", "pass", "1.2.3.4 · US · 住宅(ISP)", {
+        card("exit-ip", "pass", "1.2.3.4 · US\n出口类型：较像家宽", {
           exitIp: "1.2.3.4",
           countryCode: "us",
-          hosting: false,
+          hosting: null,
+          exitKind: "last-mile",
         }),
       ),
     ).toBe("US · 家宽");
     expect(
       formatCardBrief(
-        card("exit-ip", "warn", "9.9.9.9 · JP · 疑似机房", {
+        card("exit-ip", "warn", "9.9.9.9 · JP\n出口类型：疑似机房", {
           exitIp: "9.9.9.9",
           countryCode: "JP",
           hosting: true,
+          exitKind: "datacenter",
         }),
       ),
     ).toBe("JP · 机房");
+    expect(
+      formatCardBrief(
+        card("exit-ip", "warn", "9.9.9.9 · HK\n较像家宽但机房优先", {
+          exitIp: "9.9.9.9",
+          countryCode: "HK",
+          hosting: true,
+          exitKind: "last-mile",
+        }),
+      ),
+    ).toBe("HK · 机房");
     expect(
       formatCardBrief(
         card("exit-ip", "fail", "无法获取出口 IP", {
@@ -41,33 +53,46 @@ describe("formatCardBrief", () => {
         }),
       ),
     ).toBe("无出口");
+    const homeBrief = formatCardBrief(
+      card("exit-ip", "pass", "1.2.3.4 · US\n出口类型：较像家宽", {
+        exitIp: "1.2.3.4",
+        countryCode: "US",
+        exitKind: "last-mile",
+      }),
+    );
+    expect(homeBrief).toBe("US · 家宽");
+    expect(homeBrief).not.toContain("1.2.3.4");
+    expect(homeBrief).not.toContain("较像家宽");
     expect(
       formatCardBrief(
-        card("exit-ip", "pass", "1.2.3.4 · US · 住宅", {
-          exitIp: "1.2.3.4",
-          countryCode: "US",
-          hosting: false,
-        }),
-      ),
-    ).not.toContain("1.2.3.4");
-    expect(
-      formatCardBrief(
-        card("exit-ip", "unknown", "23.106.130.20 · CA · 未判定", {
+        card("exit-ip", "pass", "23.106.130.20 · CA · 未判定", {
           exitIp: "23.106.130.20",
           countryCode: "CA",
           hosting: null,
+          exitKind: "insufficient",
         }),
       ),
-    ).toBe("CA · 未判定");
+    ).toBe("CA");
     expect(
       formatCardBrief(
-        card("exit-ip", "unknown", "96.45.186.222 · US · 未判定", {
+        card("exit-ip", "pass", "96.45.186.222 · US · 住宅(ISP)", {
           exitIp: "96.45.186.222",
           countryCode: "US",
           hosting: false,
         }),
       ),
-    ).toBe("US · 未判定");
+    ).toBe("US");
+    const silent = formatCardBrief(
+      card("exit-ip", "pass", "1.1.1.1 · HK", {
+        exitIp: "1.1.1.1",
+        countryCode: "HK",
+        hosting: null,
+        exitKind: "insufficient",
+      }),
+    );
+    expect(silent).toBe("HK");
+    expect(silent).not.toContain("未判定");
+    expect(silent).not.toMatch(/较像家宽|疑似机房/);
   });
 
   it("latency：N ms 或失败", () => {

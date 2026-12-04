@@ -2,13 +2,14 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 
 // 锁住出口 IP 的多源降级 + 「机房判定为关键词推断（非权威）」的语义：
 // v0.1.9 只把 geojs.io 追加为第三冗余源（提升 ipwho.is/ip.sb 双双 429 时的容灾），
-// hosting 仍只在关键词命中时为 true；没命中或组织名为空是 null /「未判定」，不再默认住宅。
+// hosting 仍只在关键词命中时为 true。最后一公里允许列表命中才标「较像家宽」；
+// 都不中则没有类型标签，卡片不写「未判定」。
 const { fetchTextViaProxy } = vi.hoisted(() => ({ fetchTextViaProxy: vi.fn() }));
 vi.mock("../fetchVia", () => ({ fetchTextViaProxy }));
 
 import { formatCardBrief } from "../cardBrief";
 import { scoreNodeFromCards } from "../../score/nodeScore";
-import { exitIpCard, fetchExitIp, inferHosting } from "./exitIp";
+import { classifyExitType, exitIpCard, fetchExitIp, inferHosting } from "./exitIp";
 
 const IPWHO = "https://ipwho.is/";
 const IPSB = "https://api.ip.sb/geoip";
@@ -49,7 +50,8 @@ describe("fetchExitIp 多源降级（v0.1.9 第三冗余源）", () => {
     expect(info.ip).toBe("5.6.7.8");
     expect(info.hosting).toBe(true); // Hetzner 命中关键词
     expect(info.hostingInferred).toBe(true); // 明确是推断，不是权威字段
-    expect(info.ipTypeLabel).toContain("疑似机房");
+    expect(info.exitKind).toBe("datacenter");
+    expect(info.ipTypeLabel).toBe("疑似机房");
     expect(calledUrls()).toEqual([IPWHO]); // 短路，未碰后两源
   });
 
@@ -64,9 +66,9 @@ describe("fetchExitIp 多源降级（v0.1.9 第三冗余源）", () => {
     });
     const info = await fetchExitIp(7897);
     expect(info.ip).toBe("5.6.7.9");
-    expect(info.hosting).toBeNull(); // Comcast 不含机房关键词，也不因此是住宅
-    expect(info.ipTypeLabel).toBe("未判定");
-    expect(info.ipTypeLabel).not.toContain("住宅");
+    expect(info.hosting).toBeNull();
+    expect(info.exitKind).toBe("last-mile"); // Comcast 在最后一公里允许列表里
+    expect(info.ipTypeLabel).toBe("较像家宽");
     // 顺序：ipwho → ip.sb → geojs
     expect(calledUrls()).toEqual([IPWHO, IPSB, GEOJS]);
   });
@@ -86,7 +88,7 @@ describe("fetchExitIp 多源降级（v0.1.9 第三冗余源）", () => {
     expect(calledUrls()).toEqual([IPWHO, IPSB]);
   });
 
-  it("IT7 / Cluster Logic 与空组织名标未判定，不加住宅分", async () => {
+  it("IT7 / Cluster Logic 与空组织名不标类型，卡片不写未判定，出口分 50", async () => {
     const cases = [
       {
         name: "IT7",
@@ -113,16 +115,24 @@ describe("fetchExitIp 多源降级（v0.1.9 第三冗余源）", () => {
       });
       const info = await fetchExitIp(null);
       expect(info.hosting, row.name).toBeNull();
-      expect(info.ipTypeLabel, row.name).toBe("未判定");
-      expect(info.ipTypeLabel, row.name).not.toMatch(/住宅|家宽/);
+      expect(info.exitKind, row.name).toBe("insufficient");
+      expect(info.ipTypeLabel, row.name).toBe("");
+      expect(info.ipTypeLabel, row.name).not.toMatch(/未判定|住宅|家宽/);
       const card = exitIpCard(info);
-      expect(card.level, row.name).toBe("unknown");
-      expect(card.conclusion, row.name).toContain("未判定");
+      expect(card.level, row.name).toBe("pass");
+      expect(card.conclusion, row.name).toContain("出口类型：现有信息不足以判断");
+      expect(card.conclusion, row.name).toContain("证据不足");
+      expect(card.process, row.name).toContain("证据不足");
+      expect(`${card.conclusion}\n${card.process}`, row.name).not.toMatch(/未知|失败|未判定/);
       expect(card.conclusion, row.name).not.toMatch(/住宅|家宽/);
       expect(card.metrics?.hosting, row.name).toBeNull();
-      expect(formatCardBrief(card), row.name).toBe("CA · 未判定");
+      expect(card.metrics?.exitKind, row.name).toBe("insufficient");
+      const brief = formatCardBrief(card);
+      expect(brief, row.name).toBe("CA");
+      expect(brief, row.name).not.toContain("未判定");
       const scored = scoreNodeFromCards(row.name, [card]);
       const exit = scored.breakdown.find((b) => b.key === "exit");
+      expect(exit?.score, row.name).toBe(50);
       expect(exit?.score, row.name).not.toBe(95);
       expect(exit?.note, row.name).not.toContain("出口更像住宅线路");
     }
@@ -141,11 +151,74 @@ describe("fetchExitIp 多源降级（v0.1.9 第三冗余源）", () => {
     const info = await fetchExitIp(null);
     const card = exitIpCard(info);
     expect(card.level).toBe("warn");
-    expect(card.conclusion).toContain("疑似机房(DCH)");
+    expect(card.conclusion).toContain("出口类型：疑似机房");
+    expect(card.conclusion).toContain("组织名指向机房或云厂商");
+    expect(card.process).toContain("组织名指向机房或云厂商");
+    expect(card.conclusion).not.toMatch(/未知|失败|未判定/);
     expect(formatCardBrief(card)).toBe("DE · 机房");
+    expect(formatCardBrief(card)).not.toContain("疑似机房");
     const exit = scoreNodeFromCards("hetzner", [card]).breakdown.find((b) => b.key === "exit");
-    expect(exit?.score).toBe(55);
-    expect(exit?.note).toContain("机房");
+    expect(exit?.score).toBe(50);
+    expect(exit?.note).toContain("疑似机房");
+  });
+
+  it("HKBN 标较像家宽，详情说明证据且不说线路干净，出口分 65", async () => {
+    serve({
+      [IPWHO]: JSON.stringify({
+        success: true,
+        ip: "203.0.113.8",
+        country: "Hong Kong",
+        country_code: "HK",
+        connection: { org: "Hong Kong Broadband Network Ltd.", isp: "HKBN", asn: 9269 },
+      }),
+    });
+    const info = await fetchExitIp(null);
+    expect(info.exitKind).toBe("last-mile");
+    expect(info.ipTypeLabel).toBe("较像家宽");
+    const card = exitIpCard(info);
+    expect(card.conclusion).toContain("出口类型：较像家宽");
+    expect(card.conclusion).toContain("匹配到最后一公里运营商");
+    expect(card.conclusion).toContain("不表示这条线路独占或更干净");
+    expect(card.process).toContain("匹配到最后一公里运营商");
+    expect(formatCardBrief(card)).toBe("HK · 家宽");
+    expect(formatCardBrief(card)).not.toContain("较像家宽");
+    expect(formatCardBrief(card)).not.toContain("未判定");
+    const exit = scoreNodeFromCards("hkbn", [card]).breakdown.find((b) => b.key === "exit");
+    expect(exit?.score).toBe(65);
+  });
+
+  it("PCCW Global 不标类型", async () => {
+    serve({
+      [IPWHO]: JSON.stringify({
+        success: true,
+        ip: "203.0.113.9",
+        country: "Hong Kong",
+        country_code: "HK",
+        connection: { org: "PCCW Global Limited", isp: "PCCW Global", asn: 3491 },
+      }),
+    });
+    const info = await fetchExitIp(null);
+    expect(info.exitKind).toBe("insufficient");
+    expect(info.ipTypeLabel).toBe("");
+    const card = exitIpCard(info);
+    expect(formatCardBrief(card)).toBe("HK");
+    expect(card.conclusion).toContain("出口类型：现有信息不足以判断");
+    expect(formatCardBrief(card)).not.toContain("未判定");
+  });
+
+  it("响应里的 ASN 单独命中也算最后一公里", async () => {
+    serve({
+      [IPWHO]: JSON.stringify({
+        success: true,
+        ip: "203.0.113.20",
+        country: "United States",
+        country_code: "US",
+        connection: { org: "Retail Net", isp: "Retail Net", asn: 7922 },
+      }),
+    });
+    const info = await fetchExitIp(null);
+    expect(info.exitKind).toBe("last-mile");
+    expect(formatCardBrief(exitIpCard(info))).toBe("US · 家宽");
   });
 
   it("三源全失败 → 诚实返回空结果（不编造 IP）", async () => {
@@ -155,6 +228,27 @@ describe("fetchExitIp 多源降级（v0.1.9 第三冗余源）", () => {
     expect(info.hosting).toBeNull();
     expect(info.ipTypeLabel).toBe("--");
     expect(calledUrls()).toEqual([IPWHO, IPSB, GEOJS]);
+  });
+});
+
+describe("classifyExitType", () => {
+  it("机房关键词优先于最后一公里允许列表", () => {
+    expect(classifyExitType("HKT Datacenter Limited")).toBe("datacenter");
+    expect(classifyExitType("Comcast Cable Communications", "Hetzner Online GmbH")).toBe(
+      "datacenter",
+    );
+    expect(classifyExitType("China Telecom Cloud")).toBe("datacenter");
+  });
+
+  it("只有零售运营商证据时标 last-mile", () => {
+    expect(classifyExitType("SoftBank Corp.")).toBe("last-mile");
+    expect(classifyExitType("AS4760 HKT Limited")).toBe("last-mile");
+  });
+
+  it("两边都不中是 insufficient，包括旧的「没机房词就是家宽」", () => {
+    expect(classifyExitType("IT7 Networks Inc")).toBe("insufficient");
+    expect(classifyExitType("PCCW Global Limited")).toBe("insufficient");
+    expect(classifyExitType(null, undefined, "")).toBe("insufficient");
   });
 });
 
