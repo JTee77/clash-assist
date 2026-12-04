@@ -17,6 +17,18 @@
 
 ---
 
+## 界面一览
+
+**Windows · 浅色主题**：环境泄漏检查和节点详情都已展开。
+
+![Windows 浅色主题主页，环境泄漏检查与节点详情已展开](./docs/images/windows-light-home.png)
+
+**macOS · 深色主题**：节点列表是紧凑卡片。
+
+![macOS 深色主题主页，节点列表紧凑视图](./docs/images/macos-dark-home.png)
+
+---
+
 ## 下载与安装
 
 从 [Releases 页面](https://github.com/JTee77/clash-assist/releases) 下载。
