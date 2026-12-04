@@ -1,6 +1,7 @@
 //! AI 服务解锁粗检（Gemini / ChatGPT）与 UnlockResult→卡片构造。
 import { fetchTextViaProxy } from "../fetchVia";
 import { UA } from "./probe";
+import { parseTraceExitIp } from "./siteExit";
 import type { CheckCard, CheckLevel, UnlockResult } from "../types";
 
 const ISO3_TO_ISO2: Record<string, string> = {
@@ -170,6 +171,8 @@ export async function probeChatgptUnlock(
       break;
     }
   }
+  // 同一份 trace 已经带回出口地址。不通时仍然记下，但不写进解锁结论。
+  const echoedExitIp = parseTraceExitIp(trace.text);
 
   let webOk = false;
   const web = await fetchTextViaProxy(
@@ -216,6 +219,7 @@ export async function probeChatgptUnlock(
       lines: ["不可用"],
       probed,
       notProbed,
+      echoedExitIp,
     };
   }
   return {
@@ -226,6 +230,7 @@ export async function probeChatgptUnlock(
     lines: ["可用"],
     probed,
     notProbed,
+    echoedExitIp,
   };
 }
 
@@ -267,6 +272,7 @@ function unlockCard(
       unlockSupported: result.supported,
       unlockLevel: result.level ?? null,
       unlockRegion: result.region,
+      ...(result.echoedExitIp !== undefined ? { siteExitIp: result.echoedExitIp } : {}),
     },
   };
 }

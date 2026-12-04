@@ -3,7 +3,7 @@
  *
  * The implementation is split into cohesive submodules under `diagnostics/`:
  *   probe (base fetch / reachability / retry / deadline / pool),
- *   exitIp, dns, ipv6, webrtc, aiUnlock, streamingUnlock,
+ *   exitIp, siteExit, dns, ipv6, webrtc, aiUnlock, streamingUnlock,
  *   performance (latency + bandwidth), routing (split + bare).
  *
  * This barrel re-exports exactly the public API consumed by nodeRun / envRun /
@@ -21,6 +21,7 @@ export {
   withCardDeadline,
 } from "./probe";
 export { inferHosting, fetchExitIp, exitIpCard, exitTypeCard, fetchIpCountry } from "./exitIp";
+export { annotateExitIpCard, observeExitShape, siteExitsFromCards } from "./siteExit";
 export { checkDnsResolvers, checkDnsLeakApproach } from "./dns";
 export { checkIpv6Leak, probeDirectV4, probeV4Via } from "./ipv6";
 export { checkWebRtcLeak, webrtcCard } from "./webrtc";

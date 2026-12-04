@@ -151,7 +151,7 @@ export function NodeCard({
                     <button
                       key={c.id}
                       type="button"
-                      className={`nc-cell${c.id === "bandwidth" ? " nc-cell-bw" : ""}${on ? " on" : ""}`}
+                      className={`nc-cell${c.id === "bandwidth" ? " nc-cell-bw" : ""}${c.id === "exit-ip" ? " nc-cell-exit" : ""}${on ? " on" : ""}`}
                       title={td(brief)}
                       onClick={(e) => {
                         e.stopPropagation();

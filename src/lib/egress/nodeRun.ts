@@ -13,9 +13,12 @@ import {
   checkSpotifyUnlock,
   checkTikTokUnlock,
   checkYoutubeUnlock,
+  annotateExitIpCard,
   exitIpCard,
   exitTypeCard,
   fetchExitIp,
+  observeExitShape,
+  siteExitsFromCards,
   probeChatgptUnlock,
   probeGeminiUnlock,
   sampleBandwidth,
@@ -104,6 +107,14 @@ export async function runNodeDiagnostics(
   }
   const exitCardResult = push(exitIpCard(exit));
   const exitTypeResult = push(exitTypeCard(exit));
+  // 双栈和注册地与服务探测并行，但自己内部顺序请求。截止后缺的就当没看到。
+  const sideAc = new AbortController();
+  const sideTimer = setTimeout(() => sideAc.abort(), 12000);
+  const sidePromise = observeExitShape(
+    mixedPort,
+    { ip: exit.ip, countryCode: exit.countryCode },
+    sideAc.signal,
+  );
 
   let gemini: UnlockResult = {
     supported: false,
@@ -211,15 +222,41 @@ export async function runNodeDiagnostics(
     },
   ];
 
-  const settled = await mapPool(jobs, 3, async (job) => {
-    const c = await withCardDeadline(job.title, job.id, job.run, job.deadlineMs);
-    return push(c);
-  });
+  let settled: CheckCard[] = [];
+  let annotatedExit = exitCardResult;
+  try {
+    settled = await mapPool(jobs, 3, async (job) => {
+      const c = await withCardDeadline(job.title, job.id, job.run, job.deadlineMs);
+      return push(c);
+    });
+    // 双栈或注册地查不到时，深测结果仍然可用。
+    const shape = await sidePromise.catch(() => ({
+      ipv4: null,
+      ipv6: null,
+      ipv4Display: null,
+      ipv6Display: null,
+      registeredCountry: null,
+    }));
+    annotatedExit = annotateExitIpCard(exitCardResult, {
+      samples: siteExitsFromCards(settled),
+      ipv4: shape.ipv4,
+      ipv6: shape.ipv6,
+      ipv4Display: shape.ipv4Display,
+      ipv6Display: shape.ipv6Display,
+      registeredCountry: shape.registeredCountry,
+      usageCountry: exit.countryCode,
+    });
+    push(annotatedExit);
+  } finally {
+    clearTimeout(sideTimer);
+    sideAc.abort();
+    await sidePromise.catch(() => undefined);
+  }
 
   const byId = new Map(settled.map((c) => [c.id, c]));
   const cards = NODE_CARD_IDS.map((id) => {
     if (id === "reachability") return reach;
-    if (id === "exit-ip") return exitCardResult;
+    if (id === "exit-ip") return annotatedExit;
     if (id === "exit-type") return exitTypeResult;
     return byId.get(id) ?? timeoutCard(id, id);
   });

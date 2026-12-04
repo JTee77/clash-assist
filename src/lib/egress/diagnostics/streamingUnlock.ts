@@ -1,5 +1,6 @@
 //! 流媒体 / 应用商店解锁粗检：Netflix / Disney+ / YouTube Premium / TikTok / Spotify / Prime Video / App Store / Google Play。
 import { probeText, isReachableStatus, withFailRetry, UA } from "./probe";
+import { parseTraceExitIp } from "./siteExit";
 import type { CheckCard, CheckLevel } from "../types";
 
 type ProbeLine = {
@@ -7,6 +8,8 @@ type ProbeLine = {
   level: CheckLevel;
   conclusion: string;
   process: string;
+  /** 这次响应里带回的出口。只有代表性站点会填。 */
+  exitIp?: string | null;
 };
 
 function extractNetflixRegion(text: string): string | null {
@@ -282,6 +285,7 @@ async function probeAppleStoreLine(
   const ms = Math.round(performance.now() - t0);
   const body = r.text ?? "";
   const lower = body.toLowerCase();
+  const exitIp = parseTraceExitIp(body);
 
   if (!r.status && !body) {
     return {
@@ -289,6 +293,7 @@ async function probeAppleStoreLine(
       level: "unknown",
       conclusion: "超时未响应",
       process: `${url} → 超时/无响应（${ms}ms）`,
+      exitIp,
     };
   }
 
@@ -307,6 +312,7 @@ async function probeAppleStoreLine(
       level: "fail",
       conclusion: "不可用（地区限制）",
       process: `${url} → HTTP ${r.status} · ${ms}ms\n边界：不是下载、支付、上架审核。`,
+      exitIp,
     };
   }
 
@@ -320,6 +326,7 @@ async function probeAppleStoreLine(
         "测了什么：apps.apple.com 是否可达。",
         "没测：App 下载、内购支付、开发者上架审核、账号区。页面国家路径不是节点商店区，结果不写区码。",
       ].join("\n"),
+      exitIp,
     };
   }
 
@@ -328,6 +335,7 @@ async function probeAppleStoreLine(
     level: "unknown",
     conclusion: "未能判定",
     process: `${url} → HTTP ${r.status || "超时"} · ${ms}ms · body≈${body.length}B`,
+    exitIp,
   };
 }
 
@@ -414,6 +422,8 @@ async function probeTikTokLine(
   let body = r.text ?? "";
   let region = extractTikTokRegion(body);
   let statusKind = classifyTikTokStatus(r.status, body);
+  // 首页回退会换掉正文。出口地址只认 trace 的 ip=，有的话留着，不为首页再要一次。
+  let exitIp = parseTraceExitIp(body);
 
   if (statusKind === "failed" || !region) {
     const r2 = await probeText(fallback, { mixedPort, timeoutMs, userAgent: UA, signal });
@@ -428,6 +438,7 @@ async function probeTikTokLine(
       url = fallback;
     }
     region = region ?? region2;
+    exitIp = exitIp ?? parseTraceExitIp(body2);
   }
 
   const ms = Math.round(performance.now() - t0);
@@ -438,6 +449,7 @@ async function probeTikTokLine(
       level: "unknown",
       conclusion: "超时未响应",
       process: `${url} → 超时/无响应（${ms}ms）。短超时抽样；失败≠节点一定不可用。`,
+      exitIp,
     };
   }
 
@@ -454,6 +466,7 @@ async function probeTikTokLine(
         "没测：App 登录、For You、直播、创作发布、账号区完整权益。",
         verdict.processNote,
       ].join("\n"),
+      exitIp,
     };
   }
 
@@ -462,6 +475,7 @@ async function probeTikTokLine(
     level: "unknown",
     conclusion: "未能判定",
     process: `${url} → HTTP ${r.status || "超时"} · ${ms}ms · body≈${body.length}B。非 2xx 或信号不足时标 unknown。`,
+    exitIp,
   };
 }
 
@@ -750,6 +764,7 @@ function serviceCardFromLine(
     metrics: {
       unlockSupported: line.level === "pass" || line.level === "warn",
       unlockLevel: line.level,
+      ...(line.exitIp !== undefined ? { siteExitIp: line.exitIp } : {}),
     },
   };
 }
