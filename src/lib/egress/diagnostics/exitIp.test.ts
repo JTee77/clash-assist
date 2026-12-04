@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 const { fetchTextViaProxy } = vi.hoisted(() => ({ fetchTextViaProxy: vi.fn() }));
 vi.mock("../fetchVia", () => ({ fetchTextViaProxy }));
 
-import { formatCardBrief } from "../cardBrief";
+import { compactDotClass, formatCardBrief } from "../cardBrief";
 import { scoreNodeFromCards } from "../../score/nodeScore";
 import { classifyExitType, exitIpCard, exitTypeCard, fetchExitIp, inferHosting } from "./exitIp";
 
@@ -129,6 +129,7 @@ describe("fetchExitIp 多源降级（v0.1.9 第三冗余源）", () => {
       expect(typed.conclusion, row.name).toContain("证据不足");
       expect(`${typed.conclusion}\n${typed.process}`, row.name).not.toMatch(/未知|失败|未判定/);
       expect(formatCardBrief(typed), row.name).toBe("");
+      expect(compactDotClass(typed.level, formatCardBrief(typed)), row.name).toBe("none");
       expect(card.metrics?.exitKind, row.name).toBe("insufficient");
       const scored = scoreNodeFromCards(row.name, [card, typed]);
       const exit = scored.breakdown.find((b) => b.key === "exit");
@@ -187,6 +188,7 @@ describe("fetchExitIp 多源降级（v0.1.9 第三冗余源）", () => {
     expect(typed.process).toContain("匹配到最后一公里运营商");
     expect(formatCardBrief(typed)).toBe("较像家宽");
     expect(typed.level).toBe("pass");
+    expect(compactDotClass(typed.level, formatCardBrief(typed))).toBe("ok");
     const exit = scoreNodeFromCards("hkbn", [card, typed]).breakdown.find((b) => b.key === "exit");
     expect(exit?.score).toBe(65);
   });
@@ -230,8 +232,12 @@ describe("fetchExitIp 多源降级（v0.1.9 第三冗余源）", () => {
     const card = exitIpCard(info);
     expect(card.level).toBe("pass");
     expect(formatCardBrief(card)).toBe("");
+    expect(compactDotClass(card.level, formatCardBrief(card))).toBe("none");
     expect(card.conclusion).not.toContain("?");
     expect(formatCardBrief(exitTypeCard(info))).toBe("");
+    expect(compactDotClass(exitTypeCard(info).level, formatCardBrief(exitTypeCard(info)))).toBe(
+      "none",
+    );
   });
 
   it("响应里的 ASN 单独命中也算最后一公里", async () => {
@@ -257,6 +263,12 @@ describe("fetchExitIp 多源降级（v0.1.9 第三冗余源）", () => {
     expect(info.hosting).toBeNull();
     expect(info.ipTypeLabel).toBe("--");
     expect(calledUrls()).toEqual([IPWHO, IPSB, GEOJS]);
+    const missing = exitIpCard(info);
+    const typed = exitTypeCard(info);
+    expect(formatCardBrief(missing)).toBe("无出口");
+    expect(compactDotClass(missing.level, formatCardBrief(missing))).toBe("fail");
+    expect(formatCardBrief(typed)).toBe("");
+    expect(compactDotClass(typed.level, formatCardBrief(typed))).toBe("none");
   });
 });
 

@@ -1,4 +1,4 @@
-import type { CheckCard } from "./types";
+import type { CheckCard, CheckLevel } from "./types";
 
 /** Mbps 简写（卡内格子用；去尾随 0，避免 ↓60.0 占位）。 */
 function fmtMbps(v: number): string {
@@ -15,6 +15,26 @@ function shortConclusion(card: CheckCard, max = 12): string {
   if (c === "检测中…") return "检测中";
   if (c.length <= max) return c;
   return `${c.slice(0, max - 1)}…`;
+}
+
+/**
+ * 紧凑格子的状态点。值为空且不在检测中时不画点（none），
+ * 避免证据不足的格子看起来像一次通过。检测中仍是蓝点。
+ */
+export function compactDotClass(level: CheckLevel, brief: string): string {
+  if (level !== "running" && !brief.trim()) return "none";
+  switch (level) {
+    case "pass":
+      return "ok";
+    case "warn":
+      return "warn";
+    case "fail":
+      return "fail";
+    case "running":
+      return "run";
+    default:
+      return "unk";
+  }
 }
 
 /**

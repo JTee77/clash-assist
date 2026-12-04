@@ -1,7 +1,7 @@
 import { useI18n } from "../i18n";
 import { useEffect, useMemo, useState } from "react";
 import { cardProcessText, type CheckCard } from "../lib/egress/types";
-import { formatCardBrief } from "../lib/egress/cardBrief";
+import { compactDotClass, formatCardBrief } from "../lib/egress/cardBrief";
 import {
   isServiceSummaryId,
   summarizeServiceCards,
@@ -11,22 +11,6 @@ import type { ProxyNode } from "../lib/mihomo";
 import { nodeCapabilityChips } from "../lib/mihomo";
 import { StarRating } from "./StarRating";
 import { StatusBadge } from "./StatusBadge";
-
-/** level → 紧凑状态色类（与 app.css 的 .nc-* 对齐）。 */
-function levelClass(level: CheckCard["level"]): string {
-  switch (level) {
-    case "pass":
-      return "ok";
-    case "warn":
-      return "warn";
-    case "fail":
-      return "fail";
-    case "running":
-      return "run";
-    default:
-      return "unk";
-  }
-}
 
 export function NodeCard({
   node,
@@ -161,6 +145,7 @@ export function NodeCard({
               <div className="nc-grid">
                 {cards.map((c) => {
                   const brief = formatCardBrief(c);
+                  const tone = compactDotClass(c.level, brief);
                   const on = detailId === c.id;
                   return (
                     <button
@@ -174,10 +159,10 @@ export function NodeCard({
                       }}
                     >
                       <div className="nc-cl">
-                        <span className={`nc-dot-mini ${levelClass(c.level)}`} />
+                        <span className={`nc-dot-mini ${tone}`} />
                         <span className="nc-t">{td(c.title)}</span>
                       </div>
-                      <div className={`nc-cv ${levelClass(c.level)}`}>{td(brief)}</div>
+                      <div className={`nc-cv ${tone === "none" ? "" : tone}`}>{td(brief)}</div>
                     </button>
                   );
                 })}

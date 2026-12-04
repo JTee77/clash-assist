@@ -1624,6 +1624,10 @@ select {
 .nc-dot-mini.unk {
   background: var(--unknown);
 }
+/* 格子没有值时不画点，占位还在，标题不跟着左移。 */
+.nc-dot-mini.none {
+  background: transparent;
+}
 /* 内容行：metrics 极简值，缩进到标题文字起点，放不下单行省略 */
 .nc-cv {
   margin-top: 3px;

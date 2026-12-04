@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { CheckCard, CheckLevel } from "./types";
-import { formatCardBrief } from "./cardBrief";
+import { compactDotClass, formatCardBrief } from "./cardBrief";
 
 function card(
   id: string,
@@ -73,6 +73,25 @@ describe("formatCardBrief", () => {
         card("exit-type", "pass", "没有出口", { exitKind: "insufficient", exitIp: null }),
       ),
     ).toBe("");
+  });
+
+  it("空值格子不画通过点；有值或检测中仍按状态上色", () => {
+    const blankType = formatCardBrief(
+      card("exit-type", "pass", "出口类型：现有信息不足以判断", { exitKind: "insufficient" }),
+    );
+    const blankRegion = formatCardBrief(
+      card("exit-ip", "pass", "203.0.113.30", { exitIp: "203.0.113.30", countryCode: null }),
+    );
+    expect(blankType).toBe("");
+    expect(blankRegion).toBe("");
+    expect(compactDotClass("pass", blankType)).toBe("none");
+    expect(compactDotClass("pass", blankRegion)).toBe("none");
+    expect(compactDotClass("pass", blankType)).not.toBe("ok");
+    expect(compactDotClass("pass", "较像家宽")).toBe("ok");
+    expect(compactDotClass("warn", "疑似机房")).toBe("warn");
+    expect(compactDotClass("fail", "无出口")).toBe("fail");
+    expect(compactDotClass("running", "检测中")).toBe("run");
+    expect(compactDotClass("running", "")).toBe("run");
   });
 
   it("latency：N ms 或失败", () => {
