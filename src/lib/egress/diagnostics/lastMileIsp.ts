@@ -6,13 +6,12 @@
  * 也可以标成较像家宽——那是地址类型，不是线路成色。
  *
  * 拿不准就保持沉默（调用方不会给类型标签）。故意不收：
- * - 过境 / 批发 / Global 品牌，例如 PCCW Global（AS3491）、Lumen、Level 3、
- *   Cogent、Hurricane Electric、NTT America
+ * - 过境 / 批发品牌。它们由 matchesTransitNetwork 标成疑似机房，不靠「global」这种泛词
  * - 名字像电信、实际常做企业或混合业务的，例如单独的 PCCW、
  *   NTT Communications / NTT Docomo Business（AS4713 同时覆盖 OCN 和企业，
- *   没有 OCN 等零售字样时不标）
+ *   没有 OCN 等零售字样时不标）。「business / enterprise」本身也不当成机房
  * - IDC / 托管品牌（Chief、Hetzner 等）。机房关键词另由 inferHosting 处理；
- *   两边都命中时机房优先，不在这里把机房词删掉。
+ *   机房或过境优先于家宽。
  *
  * 匹配的是 ipwho.is / api.ip.sb / geojs 已经返回的 org、ISP、ASN 文本。
  * 若调用方手里已有 rDNS，可以当作额外字段传进来。这里不发起新的网络请求。
@@ -33,28 +32,44 @@ const LAST_MILE_ASNS = new Set<number>([
   9269, // HKBN
   10103, // HK Broadband Network（HKBN 零售下游）
   9908, // i-CABLE
-  38819, // HKCSL 移动
-  // 日本零售（不含 AS4713）
+  38819, // HKCSL 移动（HKT 的移动网，零售）
+  17924, // SmarTone Mobile Communications，香港零售移动
+  // 日本零售（不含 AS4713：OCN 与企业混在同一 ASN）
   17676, // SoftBank
   2516, // KDDI
   9605, // NTT DOCOMO
-  2527, // So-net
+  2527, // So-net / Sony Network Communications
+  2518, // BIGLOBE，日本消费宽带
+  9824, // J:COM / Jupiter Telecommunications，日本有线电视零售
+  4685, // ASAHI Net，日本零售 ISP
+  17511, // OPTAGE（关西 eo），零售光纤
   // 美国零售
   7922, // Comcast
   20115, // Charter
+  20001, // Charter 另一零售 ASN
+  12271, // Charter Communications
+  10796, // Time Warner Cable，零售有线，现属 Charter
+  11426, // Time Warner Cable
+  11351, // Road Runner，TWC 零售
   22773, // Cox
   7018, // AT&T Internet
+  20057, // AT&T Mobility，零售移动。不是 AS701（UUNET 过境）
   22394, // Verizon Wireless / Cellco
+  19262, // Verizon Online / Fios 住宅。不是 Verizon Business
   5650, // Frontier
   6128, // Optimum / Cablevision
   30036, // Mediacom
+  6079, // RCN / Astound 住宅有线
   209, // CenturyLink 零售
   16591, // Google Fiber
   21928, // T-Mobile USA
   // 新加坡 / 台湾
   3758, // SingNet
   4657, // StarHub
+  4773, // M1 / MobileOne，新加坡零售移动
   3462, // 中华电信 / HiNet
+  9674, // 远传 Far EasTone，台湾零售移动
+  24158, // 台湾大哥大 Taiwan Mobile，零售移动
   // 其他常见零售
   4134, // 中国电信 CHINANET
   4837, // 中国联通
@@ -80,6 +95,8 @@ const LAST_MILE_ASNS = new Set<number>([
   5410, // Bouygues
   4766, // Korea Telecom
   9318, // SK Broadband
+  9644, // SK Telecom，韩国零售移动
+  17858, // LG U+，韩国零售移动/光纤
 ]);
 
 /** 零售品牌。短词用词边界，避免卷进别的组织名。 */
@@ -113,6 +130,7 @@ const LAST_MILE_NAMES: RegExp[] = [
   /optage/,
   /\bplala\b/,
   /rakuten mobile/,
+  /\bqtnet\b/,
   // 美国
   /comcast/,
   /xfinity/,
@@ -129,6 +147,7 @@ const LAST_MILE_NAMES: RegExp[] = [
   /\boptimum\b|cablevision/,
   /mediacom/,
   /wideopenwest/,
+  /rcn telecom|\bastound\b/,
   /google fiber/,
   /t-?mobile/,
   /starlink/,
@@ -142,6 +161,7 @@ const LAST_MILE_NAMES: RegExp[] = [
   /fareastone|far eastone|far easytone/,
   /taiwan mobile/,
   /\bkbro\b/,
+  /\bseednet\b/,
   // 其他常见零售
   /china telecom|\bchinanet\b/,
   /china unicom/,
@@ -201,4 +221,50 @@ export function matchesLastMileIsp(...fields: (string | null | undefined)[]): bo
   if (NOT_LAST_MILE.test(blob)) return false;
   if (asnsIn(blob).some((asn) => LAST_MILE_ASNS.has(asn))) return true;
   return LAST_MILE_NAMES.some((re) => re.test(blob));
+}
+
+/**
+ * 明确的过境 / 批发网络。命中后标「疑似机房」，证据句是「组织名指向过境或批发网络」。
+ * 只收认得出的品牌和 ASN。单独出现 business / enterprise / global 不算。
+ */
+const TRANSIT_ASNS = new Set<number>([
+  3491, // PCCW Global，香港过境，不是 HKT 零售（AS4760）
+  174, // Cogent
+  3356, // Level 3 / Lumen
+  6939, // Hurricane Electric
+  2914, // NTT America
+  1299, // Arelion（原 Telia Carrier）
+  6453, // Tata Communications，国际批发
+  3257, // GTT
+  6461, // Zayo
+  701, // UUNET / Verizon Business 过境。不是 Verizon Fios（AS19262）
+  58453, // China Mobile International，批发，不是 CMHK / CMNET
+  9304, // HGC Global Communications，香港批发
+]);
+
+const TRANSIT_NAMES: RegExp[] = [
+  /pccw global/,
+  /\bcogent\b/,
+  /\blumen\b/,
+  /level\s*3/,
+  /hurricane electric/,
+  /ntt america/,
+  /\barelion\b/,
+  /telia carrier/,
+  /tata communications/,
+  /\bgtt\b/,
+  /\bzayo\b/,
+  /\buunet\b/,
+  /verizon business/,
+  /china mobile international/,
+  /hutchison global/,
+  /hgc global/,
+];
+
+/** org / ISP / ASN 是否明确是过境或批发网络。 */
+export function matchesTransitNetwork(...fields: (string | null | undefined)[]): boolean {
+  const blob = blobOf(fields);
+  if (!blob) return false;
+  if (asnsIn(blob).some((asn) => TRANSIT_ASNS.has(asn))) return true;
+  return TRANSIT_NAMES.some((re) => re.test(blob));
 }

@@ -20,7 +20,7 @@ export {
   timeoutCard,
   withCardDeadline,
 } from "./probe";
-export { inferHosting, fetchExitIp, exitIpCard, fetchIpCountry } from "./exitIp";
+export { inferHosting, fetchExitIp, exitIpCard, exitTypeCard, fetchIpCountry } from "./exitIp";
 export { checkDnsResolvers, checkDnsLeakApproach } from "./dns";
 export { checkIpv6Leak, probeDirectV4, probeV4Via } from "./ipv6";
 export { checkWebRtcLeak, webrtcCard } from "./webrtc";

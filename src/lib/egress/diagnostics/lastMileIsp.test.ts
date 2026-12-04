@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { inferHosting } from "./exitIp";
-import { matchesLastMileIsp } from "./lastMileIsp";
+import { classifyExitType, inferHosting } from "./exitIp";
+import { matchesLastMileIsp, matchesTransitNetwork } from "./lastMileIsp";
 
 describe("最后一公里允许列表", () => {
   it.each([
@@ -71,6 +71,35 @@ describe("最后一公里允许列表", () => {
 
   it("空字段不是最后一公里", () => {
     expect(matchesLastMileIsp(null, undefined, "", "  ")).toBe(false);
+  });
+
+  it.each([
+    ["AS17924", "SmarTone"],
+    ["AS2518 BIGLOBE", "BIGLOBE"],
+    ["AS9824", "J:COM"],
+    ["AS9674", "远传"],
+    ["AS24158", "台湾大哥大"],
+    ["AS4773", "M1"],
+    ["AS9644", "SK Telecom"],
+    ["AS17858", "LG U+"],
+    ["AS19262", "Verizon Fios"],
+    ["AS10796", "Time Warner Cable"],
+    ["AS6079", "RCN"],
+  ])("%s 是零售 ASN（%s）", (org) => {
+    expect(matchesLastMileIsp(org)).toBe(true);
+    expect(matchesTransitNetwork(org)).toBe(false);
+    expect(classifyExitType(org)).toBe("last-mile");
+  });
+
+  it("过境品牌标疑似机房，business 字样本身不标", () => {
+    expect(matchesTransitNetwork("PCCW Global Limited")).toBe(true);
+    expect(matchesTransitNetwork("Cogent Communications")).toBe(true);
+    expect(matchesTransitNetwork("Hurricane Electric LLC")).toBe(true);
+    expect(matchesTransitNetwork("NTT America, Inc.")).toBe(true);
+    expect(matchesTransitNetwork("AS3356 Lumen")).toBe(true);
+    expect(matchesTransitNetwork("AT&T Business")).toBe(false);
+    expect(matchesTransitNetwork("HKBN Enterprise Solutions")).toBe(false);
+    expect(classifyExitType("Some Business LLC")).toBe("insufficient");
   });
 
   it("机房关键词和零售名字同时出现时，允许列表仍能认出零售名字", () => {

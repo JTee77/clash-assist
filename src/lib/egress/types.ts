@@ -1,7 +1,12 @@
 export type CheckLevel = "pass" | "warn" | "fail" | "unknown" | "running";
 
-/** 出口地址类型倾向。insufficient 表示现有信息不够，不是检测失败。 */
-export type ExitKind = "datacenter" | "last-mile" | "insufficient";
+/**
+ * 出口地址类型倾向。
+ * datacenter：机房/云关键词。transit：过境或批发网络。两者卡片都写「疑似机房」。
+ * last-mile：零售最后一公里，「较像家宽」。
+ * insufficient：现有信息不够，卡片不写类型，也不是检测失败。
+ */
+export type ExitKind = "datacenter" | "transit" | "last-mile" | "insufficient";
 
 /** Structured numbers/flags for scoring & UI — prefer over parsing conclusion text. */
 export type CheckCardMetrics = {

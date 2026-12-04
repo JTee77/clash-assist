@@ -14,6 +14,7 @@ import {
   checkTikTokUnlock,
   checkYoutubeUnlock,
   exitIpCard,
+  exitTypeCard,
   fetchExitIp,
   probeChatgptUnlock,
   probeGeminiUnlock,
@@ -31,8 +32,8 @@ export { mapPool } from "./pool";
 export const NODE_CARD_IDS = [
   "reachability",
   "exit-ip",
+  "exit-type",
   "latency",
-  "bandwidth",
   "gemini",
   "chatgpt",
   "netflix",
@@ -43,6 +44,8 @@ export const NODE_CARD_IDS = [
   "prime-video",
   "app-store",
   "google-play",
+  // 抽样带宽放最后：汇总后落在第二行第四格，两行 ↓/↑ 留在自己的格子里。
+  "bandwidth",
 ] as const;
 
 export type NodeRunOptions = {
@@ -100,6 +103,7 @@ export async function runNodeDiagnostics(
     if (exitTimer) clearTimeout(exitTimer);
   }
   const exitCardResult = push(exitIpCard(exit));
+  const exitTypeResult = push(exitTypeCard(exit));
 
   let gemini: UnlockResult = {
     supported: false,
@@ -216,6 +220,7 @@ export async function runNodeDiagnostics(
   const cards = NODE_CARD_IDS.map((id) => {
     if (id === "reachability") return reach;
     if (id === "exit-ip") return exitCardResult;
+    if (id === "exit-type") return exitTypeResult;
     return byId.get(id) ?? timeoutCard(id, id);
   });
 
