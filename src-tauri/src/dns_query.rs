@@ -70,9 +70,13 @@ fn encode_txt_query(name: &str) -> (u16, Vec<u8>) {
     (id, buf)
 }
 
-/// Decode a DNS response, returning all TXT strings from the answer RRs.
-/// Handles name compression pointers (RFC 1035 §4.1.4) and multi-chunk TXT.
-fn decode_txt_response(packet: &[u8], expected_id: u16) -> Result<Vec<String>, DnsError> {
+/// Decode a DNS response. Each TXT answer RR is one group of character-strings,
+/// in order. Handles name compression pointers (RFC 1035 §4.1.4).
+///
+/// `whoami.ds.akahelp.net` returns several TXT answers. Each one is a key/value
+/// pair of character-strings (`"ns"` + `"162.159.97.49"`), not a single string.
+/// Flattening those pairs drops which value belongs to which key.
+fn decode_txt_response(packet: &[u8], expected_id: u16) -> Result<Vec<Vec<String>>, DnsError> {
     if packet.len() < DNS_HEADER_LEN {
         return Err(DnsError::MalformedPacket("too short for header"));
     }
@@ -101,9 +105,8 @@ fn decode_txt_response(packet: &[u8], expected_id: u16) -> Result<Vec<String>, D
         pos += 4; // QTYPE + QCLASS
     }
 
-    // Parse answer RRs; collect TXT strings from first matching record.
-    // (In practice the server returns only one TXT answer.)
-    let mut all_strings: Vec<String> = Vec::new();
+    // One group per TXT answer. Non-TXT RRs are skipped but still consumed.
+    let mut records: Vec<Vec<String>> = Vec::new();
     for _ in 0..ancount {
         // NAME (possibly compressed)
         pos = skip_name(packet, pos)?;
@@ -121,16 +124,18 @@ fn decode_txt_response(packet: &[u8], expected_id: u16) -> Result<Vec<String>, D
 
         if rtype == TYPE_TXT {
             let strings = parse_txt_rdata(&packet[pos..pos + rdlength])?;
-            all_strings.extend(strings);
+            if !strings.is_empty() {
+                records.push(strings);
+            }
         }
 
         pos += rdlength;
     }
 
-    if all_strings.is_empty() {
+    if records.is_empty() {
         return Err(DnsError::NoAnswer);
     }
-    Ok(all_strings)
+    Ok(records)
 }
 
 /// Skip a DNS name (handling compression pointers), return next position.
@@ -257,7 +262,9 @@ fn send_udp_query(
     }
 }
 
-/// Convenience: encode + send + decode, returning joined TXT strings.
+/// Convenience: encode + send + decode. One string per TXT answer RR.
+/// Character-strings inside an RR stay together (joined with a space) so a
+/// whoami key/value pair is not split onto two lines.
 pub fn dns_txt_lookup(
     name: &str,
     server: &str,
@@ -269,7 +276,8 @@ pub fn dns_txt_lookup(
     }
     let (id, query) = encode_txt_query(name);
     let response = send_udp_query(server, &query, timeout, cancelled)?;
-    decode_txt_response(&response, id)
+    let records = decode_txt_response(&response, id)?;
+    Ok(records.into_iter().map(|chunks| chunks.join(" ")).collect())
 }
 
 #[cfg(test)]
@@ -486,16 +494,93 @@ mod tests {
     #[test]
     fn decode_single_txt_chunk() {
         let pkt = build_response(0x1234, &[b"hello world"]);
-        let strings = decode_txt_response(&pkt, 0x1234).unwrap();
-        assert_eq!(strings, vec!["hello world"]);
+        let records = decode_txt_response(&pkt, 0x1234).unwrap();
+        assert_eq!(records, vec![vec!["hello world"]]);
     }
 
     #[test]
     fn decode_multi_txt_chunks() {
         let pkt = build_response(0xABCD, &[b"\"ip\" \"1.2.3.4\"", b" \"ns\" \"8.8.8.8\""]);
-        let strings = decode_txt_response(&pkt, 0xABCD).unwrap();
-        assert_eq!(strings.len(), 2);
-        assert_eq!(strings[0], "\"ip\" \"1.2.3.4\"");
+        let records = decode_txt_response(&pkt, 0xABCD).unwrap();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].len(), 2);
+        assert_eq!(records[0][0], "\"ip\" \"1.2.3.4\"");
+    }
+
+    /// Several TXT answers, each a key/value character-string pair.
+    /// This is the live Akamai whoami shape: ns first, then the client ip.
+    fn build_multi_txt_response(id: u16, records: &[&[&[u8]]]) -> Vec<u8> {
+        let mut pkt = Vec::new();
+        pkt.extend_from_slice(&id.to_be_bytes());
+        pkt.extend_from_slice(&0x8180u16.to_be_bytes()); // QR=1, RD=1, RA=1
+        pkt.extend_from_slice(&1u16.to_be_bytes()); // QDCOUNT
+        pkt.extend_from_slice(&(records.len() as u16).to_be_bytes()); // ANCOUNT
+        pkt.extend_from_slice(&0u16.to_be_bytes()); // NSCOUNT
+        pkt.extend_from_slice(&0u16.to_be_bytes()); // ARCOUNT
+        pkt.extend_from_slice(&[
+            6, b'w', b'h', b'o', b'a', b'm', b'i', 2, b'd', b's', 7, b'a', b'k', b'a', b'h', b'e',
+            b'l', b'p', 3, b'n', b'e', b't', 0,
+        ]);
+        pkt.extend_from_slice(&[0x00, 0x10]); // TXT
+        pkt.extend_from_slice(&[0x00, 0x01]); // IN
+        for chunks in records {
+            pkt.extend_from_slice(&[0xC0, 0x0C]); // NAME → question
+            pkt.extend_from_slice(&[0x00, 0x10]); // TYPE=TXT
+            pkt.extend_from_slice(&[0x00, 0x01]); // CLASS=IN
+            pkt.extend_from_slice(&[0x00, 0x00, 0x00, 0x14]); // TTL=20
+            let rdlength: u16 = chunks.iter().map(|c| 1 + c.len()).sum::<usize>() as u16;
+            pkt.extend_from_slice(&rdlength.to_be_bytes());
+            for chunk in *chunks {
+                pkt.push(chunk.len() as u8);
+                pkt.extend_from_slice(chunk);
+            }
+        }
+        pkt
+    }
+
+    #[test]
+    fn decode_whoami_multi_rr_keeps_key_value_pairs() {
+        let pkt = build_multi_txt_response(
+            0xBEEF,
+            &[
+                &[b"ns", b"162.159.97.49"],
+                &[b"ip", b"42.200.231.20"],
+                &[b"ecs", b"42.200.231.0/24/24"],
+            ],
+        );
+        let records = decode_txt_response(&pkt, 0xBEEF).unwrap();
+        assert_eq!(
+            records,
+            vec![
+                vec!["ns".to_string(), "162.159.97.49".to_string()],
+                vec!["ip".to_string(), "42.200.231.20".to_string()],
+                vec!["ecs".to_string(), "42.200.231.0/24/24".to_string()],
+            ]
+        );
+        // Production lookup joins each RR with a space, so the ns address stays with `ns`.
+        let lines: Vec<String> = records.iter().map(|chunks| chunks.join(" ")).collect();
+        assert_eq!(
+            lines,
+            vec![
+                "ns 162.159.97.49".to_string(),
+                "ip 42.200.231.20".to_string(),
+                "ecs 42.200.231.0/24/24".to_string(),
+            ]
+        );
+
+        let flipped = build_multi_txt_response(
+            0xBEE0,
+            &[&[b"ip", b"2001:db8::20"], &[b"ns", b"2606:4700:4700::1111"]],
+        );
+        let records = decode_txt_response(&flipped, 0xBEE0).unwrap();
+        assert_eq!(
+            records[0],
+            vec!["ip".to_string(), "2001:db8::20".to_string()]
+        );
+        assert_eq!(
+            records[1],
+            vec!["ns".to_string(), "2606:4700:4700::1111".to_string()]
+        );
     }
 
     #[test]

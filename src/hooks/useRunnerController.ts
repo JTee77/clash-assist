@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { CheckCard, EgressReport } from "../lib/egress";
+import type { CheckCard } from "../lib/egress";
 import type {
   ClientId,
   ConnectionState,
@@ -75,7 +75,6 @@ export function useRunnerController({
 }) {
   const [nodeCards, setNodeCards] = useState<CheckCard[]>(NODE_PLACEHOLDERS);
   const [envCards, setEnvCards] = useState<CheckCard[]>(ENV_PLACEHOLDERS);
-  const [report, setReport] = useState<EgressReport | null>(null);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<RunnerProgress | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -273,7 +272,6 @@ export function useRunnerController({
     onProgress: setProgress,
     onNodeCards: setNodeCards,
     onUpsertNodeCard: upsertNodeCard,
-    onReport: setReport,
     onUpsertScore: (score) => {
       setCachedNodesAt(null);
       saveCachedScores(cacheScope, [score]);
@@ -343,7 +341,8 @@ export function useRunnerController({
         {
           connection,
           mixedPort: mixedPortNum,
-          exitIp: report?.exitIp ?? null,
+          // 按钮每次都现拉出口。内存里的 report.exitIp 即使有地址也会被复用，从而跳过拉取。
+          exitIp: null,
         },
         buildHooks(),
       );

@@ -54,5 +54,9 @@ export type TestOneContext = TestContext & {
 export type RunEnvContext = {
   connection: ConnectionState;
   mixedPort: number | null;
+  /**
+   * 同一次运行里刚拿到的出口。有地址时 env 诊断会复用、不再拉取。
+   * 「重新检查环境」传 null，不把上一轮 report.exitIp 传进来。
+   */
   exitIp?: ExitIpInfo | null;
 };

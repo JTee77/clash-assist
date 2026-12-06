@@ -47,6 +47,26 @@ describe("formatCardBrief", () => {
     expect(region).toBe("US");
     expect(region).not.toContain("1.2.3.4");
     expect(region).not.toMatch(/较像家宽|疑似机房|未判定|\?/);
+    expect(
+      formatCardBrief(
+        card("exit-ip", "pass", "详情里才写不一致和双栈", {
+          exitIp: "203.0.113.10",
+          countryCode: "JP",
+          exitInconsistent: true,
+          dualStack: true,
+        }),
+      ),
+    ).toBe("JP");
+    expect(
+      formatCardBrief(
+        card("exit-ip", "pass", "没有地区", {
+          exitIp: "203.0.113.10",
+          countryCode: null,
+          exitInconsistent: true,
+          dualStack: true,
+        }),
+      ),
+    ).toBe("");
 
     expect(
       formatCardBrief(

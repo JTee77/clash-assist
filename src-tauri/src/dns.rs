@@ -41,27 +41,35 @@ fn unquote(s: &str) -> String {
     s.trim().trim_matches('"').trim_matches('\'').to_string()
 }
 
-/// Parse `dig +short TXT whoami.ds.akahelp.net` output into
-/// (client_ip, resolver_ns, ecs). Field lines look like `"ip" "1.2.3.4"`.
-/// A bare quoted IP line with no key is treated as the client ip fallback.
+/// Parse `whoami.ds.akahelp.net` TXT into `(client_ip, resolver_ns, ecs)`.
+///
+/// Each answer RR is a pair of character-strings, key then value
+/// (`ns` + `162.159.97.49`). `dig +short` prints that as `"ns" "162.159.97.49"`.
+/// Keys are paired with the next token across the whole text, so a dump that
+/// puts every character-string on its own line still lines up.
+///
+/// A bare IP with no `ip` key is not the client address. That fallback used to
+/// take the resolver (`ns`, often a Cloudflare address) when the pair was split.
 pub fn parse_whoami_txt(raw: &str) -> (Option<String>, Option<String>, Option<String>) {
     let mut ip = None;
     let mut ns = None;
     let mut ecs = None;
-    for line in raw.lines() {
-        let tokens: Vec<String> = line.split_whitespace().map(unquote).collect();
-        match tokens.as_slice() {
-            [k, v] => match k.to_ascii_lowercase().as_str() {
-                "ip" => ip = Some(v.clone()),
-                "ns" => ns = Some(v.clone()),
-                "ecs" => ecs = Some(v.clone()),
-                _ => {}
-            },
-            // Bare value (some whoami services echo just the client IP).
-            [only] if ip.is_none() && looks_like_ip(only) => {
-                ip = Some(only.clone());
+    let tokens: Vec<String> = raw.split_whitespace().map(unquote).collect();
+    let mut i = 0;
+    while i < tokens.len() {
+        let key = tokens[i].to_ascii_lowercase();
+        if i + 1 < tokens.len() && matches!(key.as_str(), "ip" | "ns" | "ecs") {
+            let value = tokens[i + 1].clone();
+            if key == "ip" {
+                ip = Some(value);
+            } else if key == "ns" {
+                ns = Some(value);
+            } else {
+                ecs = Some(value);
             }
-            _ => {}
+            i += 2;
+        } else {
+            i += 1;
         }
     }
     (ip, ns, ecs)
@@ -879,8 +887,9 @@ pub fn dns_whoami_blocking(
     let via = server.clone();
 
     match dns_query::dns_txt_lookup(host, &server, timeout, cancelled) {
-        Ok(txt_strings) => {
-            let raw = txt_strings.join("\n");
+        Ok(txt_lines) => {
+            // One line per TXT RR. Character-strings inside an RR stay on that line.
+            let raw = txt_lines.join("\n");
             let (client_ip, resolver_ns, ecs) = parse_whoami_txt(&raw);
             let ok = client_ip.is_some() || resolver_ns.is_some();
             DnsWhoamiResult {
@@ -917,11 +926,39 @@ mod tests {
     }
 
     #[test]
-    fn parse_whoami_bare_ip_fallback() {
+    fn parse_whoami_bare_ip_is_not_the_client() {
         let (ip, ns, ecs) = parse_whoami_txt("\"203.0.113.7\"\n");
-        assert_eq!(ip.as_deref(), Some("203.0.113.7"));
+        assert_eq!(ip, None);
         assert_eq!(ns, None);
         assert_eq!(ecs, None);
+    }
+
+    /// Akamai returns one TXT RR per field, two character-strings each.
+    /// Flattening those strings (ns value first) used to report the resolver as the client.
+    #[test]
+    fn parse_whoami_flattened_pairs_do_not_assign_ns_to_client_ip() {
+        let raw = "ns\n162.159.97.49\nip\n42.200.231.20\necs\n42.200.231.0/24/24\n";
+        let (ip, ns, ecs) = parse_whoami_txt(raw);
+        assert_eq!(ip.as_deref(), Some("42.200.231.20"));
+        assert_eq!(ns.as_deref(), Some("162.159.97.49"));
+        assert_eq!(ecs.as_deref(), Some("42.200.231.0/24/24"));
+        assert_ne!(ip.as_deref(), Some("162.159.97.49"));
+    }
+
+    #[test]
+    fn parse_whoami_rr_lines_keep_pairs_in_either_order() {
+        let ns_first =
+            "\"ns\" \"162.159.97.49\"\n\"ip\" \"42.200.231.20\"\n\"ecs\" \"42.200.231.0/24/24\"\n";
+        let (ip, ns, ecs) = parse_whoami_txt(ns_first);
+        assert_eq!(ip.as_deref(), Some("42.200.231.20"));
+        assert_eq!(ns.as_deref(), Some("162.159.97.49"));
+        assert_eq!(ecs.as_deref(), Some("42.200.231.0/24/24"));
+
+        let ip_first = "ip 42.200.231.20\nns 2606:4700:4700::1111\necs 2001:db8::/48/0\n";
+        let (ip, ns, ecs) = parse_whoami_txt(ip_first);
+        assert_eq!(ip.as_deref(), Some("42.200.231.20"));
+        assert_eq!(ns.as_deref(), Some("2606:4700:4700::1111"));
+        assert_eq!(ecs.as_deref(), Some("2001:db8::/48/0"));
     }
 
     #[test]
