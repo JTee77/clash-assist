@@ -28,6 +28,23 @@ clash-assist discover --client verge     # 之后即可（shim 已自动带 --cl
 - 返回 `data`: `{ path, dir, target, created, onPath, targetIsDevBuild, appBinary, next, warning }`。`onPath:false` 时 `next` 给出要加进 `~/.zshrc` 的 `export PATH=…`。从开发构建（`target/debug|release`）运行时 `warning` 提醒：shim 会指向开发构建。
 - 卸载：删掉该文件即可。应用移动位置后重新运行 install-shim。
 
+### Windows
+
+命令、标志、stdout 的一行 JSON、stderr 进度、退出码（0 / 1 / 130）与上面的 Mac CLI 相同。图形界面不变。
+
+```bat
+"%LOCALAPPDATA%\Clash Assist\clash-assist.exe" --cli discover --client verge
+"%LOCALAPPDATA%\Clash Assist\clash-assist.exe" --cli install-shim
+clash-assist discover --client flclash
+```
+
+- `install-shim` 写入两个文件：`clash-assist.cmd`（cmd / PowerShell 里的短命令）和同目录的 `clash-assist.ps1`。ps1 启动真正的 exe，并像 Mac 的 shim 一样自动加上 `--cli`。卸载时两个都删掉。
+- 默认目录是 `%USERPROFILE%\.local\bin`（可用 `--dir`，必须是盘符绝对路径或 `~/…`）。不会提权。目标已存在且不是本工具生成的 shim 时返回 `shim_exists`。
+- 发布版 exe 是 Windows 子系统：交互式 cmd 里直接运行 exe，输出会附到当前控制台，但 **cmd 不会等待进程，也不能把 exe 的 stdout 重定向进管道**。脚本和退出码请走 `install-shim` 之后的 `clash-assist`（shim 会等待，并把 stdout / stderr 原样交回）。
+- `--client verge`：与图形界面一样，优先走 Clash Verge Rev 的命名管道（`external-controller-pipe`，以及带当前用户 owner key 的 `verge-mihomo-production-*` / `verge-mihomo-sidecar-release-*`）。管道校验通过之前不发密钥。TCP 只在既有规则允许时回落到本机。
+- `--client flclash`：没有命名管道。只读 `%APPDATA%\com.follow\clash`，外部控制器必须是本机地址；官方监听是 **127.0.0.1:9090**。连上之前要确认监听进程是当前用户的 `FlClashCore.exe`（或已证明的 FlClashHelperService 内核）。密钥留在 Rust 侧。
+- `check` / `env` 不受 macOS 14 的 `os_unsupported` 限制。Windows DNS 卡上的网卡摘要（`adapterHint`）不会出现在 CLI JSON 里。
+
 ## 用法
 
 ```bash
@@ -333,7 +350,7 @@ EGRESS_CLI_SMOKE=1 bash scripts/cli-smoke.sh      # 再跑真实二进制：help
 
 ## 已知限制
 
-- 需要 macOS 上的应用二进制（或 `pnpm tauri dev`）；**不是**独立的纯 Node CLI。
+- 需要本机的应用二进制（macOS `.app`，或 Windows 的 `clash-assist.exe` / `pnpm tauri dev`）；**不是**独立的纯 Node CLI。Windows 上给脚本用的短命令是 `install-shim` 生成的 `clash-assist.cmd`。
 - 隐藏窗需关闭 WebView 后台节流才能跑深测（否则 WKWebView 会挂起不在屏幕上的页面，`check` 永远不返回——0.1.15 及以前即如此）。0.1.16 起 CLI 模式下主窗以「隐藏 + 不节流」创建；该开关需 **macOS 14+**。0.1.17 起更早的系统上 `check` / `env` **立即**返回 `os_unsupported`（不再卡住）；`discover` / `nodes` / `gate` 不受影响。GUI 模式不受影响。
 - `check all` 会切换节点并耗时/耗流量，请谨慎。
 ## serve（localhost HTTP）

@@ -606,9 +606,8 @@ fn fmt_adapter_short(a: &AdapterDns) -> String {
 /// 隐私（PR #51 S-3）：raw_hint 会列出网卡名、描述和局域网 / 公司内网的 DNS 地址，
 /// 与 macOS 上 scutil 原文同类，不是 secret。前端把它放进 DNS 卡的 `adapterHint`，
 /// 只在本机诊断卡片里显示，不进评分文本（r2 M-4），写结果缓存（localStorage，7 天）前
-/// 会去掉（r2 S-3）；没有导出或分享入口（Windows 首版也没有 CLI），所以不做脱敏。
-/// 以后若增加导出 / 分享，或在 Windows 上开放 CLI，需要先去掉 `adapterHint`（见 `cli_unavailable`
-/// 模块注释）或对私有地址脱敏。
+/// 会去掉（r2 S-3）。CLI 的 JSON 同样去掉 `adapterHint`（`dispatch.ts` 的 `roundDeep`），
+/// 不进 stdout。没有导出或分享入口；以后若增加，也要先去掉这段或对私有地址脱敏。
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn windows_resolvers_result(f: &WinDnsFacts) -> DnsResolversResult {
     let pick = pick_windows_adapters(&f.adapters, f.tun_hint.as_deref(), f.default_if);

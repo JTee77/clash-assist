@@ -42,7 +42,7 @@ vi.mock("../mihomo", async (importOriginal) => ({
   probeDelay: h.probeDelay,
 }));
 
-const { dispatchCli } = await import("./dispatch");
+const { dispatchCli, roundDeep } = await import("./dispatch");
 const { parseCliArgv } = await import("./parse");
 
 const run = (argv: string[], opts?: import("./dispatch").CliDispatchOptions) =>
@@ -268,6 +268,62 @@ describe("取整", () => {
     expect(d.cards[0]!.metrics.downMbps).toBe(12.35);
     expect(d.cards[0]!.metrics.latencyMs).toBe(101);
     expect(String(d.score.totalScore)).toMatch(/^\d+(\.\d)?$/);
+  });
+});
+
+describe("Windows CLI 与 macOS 闸门", () => {
+  it("Windows 的 check 不报 os_unsupported，JSON 去掉 adapterHint", async () => {
+    h.runNodeDiagnostics.mockResolvedValue({
+      ...fakeReport(),
+      cards: [
+        {
+          id: "dns-leak",
+          title: "DNS",
+          level: "pass",
+          conclusion: "没有泄漏",
+          process: "resolver 1.1.1.1",
+          adapterHint: "以太网 #7 [Intel] dns 10.0.0.1",
+        },
+      ],
+    });
+    const env = await run(["check", "current", "-c", "verge"], {
+      osInfo: { os: "windows", version: null, major: null },
+    });
+    expect(env.ok).toBe(true);
+    expect(env.error).toBeUndefined();
+    const raw = JSON.stringify(env.data);
+    expect(raw).not.toContain("adapterHint");
+    expect(raw).not.toContain("以太网");
+    expect(raw).not.toContain("10.0.0.1");
+    expect(raw).toContain("resolver 1.1.1.1");
+  });
+
+  it("roundDeep 在任意嵌套里丢掉 adapterHint", () => {
+    const out = roundDeep({
+      scores: [{ cards: [{ adapterHint: "网卡", process: "keep", conclusion: "ok" }] }],
+    });
+    expect(JSON.stringify(out)).not.toContain("adapterHint");
+    expect(JSON.stringify(out)).not.toContain("网卡");
+    expect(out.scores[0]?.cards[0]?.process).toBe("keep");
+  });
+
+  it("Windows install-shim 的下一步是 PowerShell PATH，不是 zshrc", async () => {
+    const installShim = vi.fn().mockResolvedValue({
+      path: "C:\\Users\\u\\.local\\bin\\clash-assist.cmd",
+      dir: "C:\\Users\\u\\.local\\bin",
+      target: "C:\\Users\\u\\AppData\\Local\\Clash Assist\\clash-assist.exe",
+      created: true,
+      onPath: false,
+      targetIsDevBuild: false,
+      shell: "cmd",
+    });
+    const env = await run(["install-shim"], { installShim });
+    expect(env.ok).toBe(true);
+    const data = env.data as { next: string; appBinary: string; warning: string | null };
+    expect(data.next).toContain("PowerShell");
+    expect(data.next).not.toContain("zshrc");
+    expect(data.appBinary).toContain("clash-assist.exe");
+    expect(data.warning).toBeNull();
   });
 });
 

@@ -12,12 +12,12 @@
 ## 受众
 - 已在 macOS 或 Windows 上使用 Clash Verge / Clash Verge Rev 或 FlClash 的用户
 - 需要比「能开 Google」更深的检查
-- 普通用户使用 GUI；进阶用户可在 Mac 上使用 CLI
+- 普通用户使用 GUI；进阶用户可在 Mac 与 Windows 上使用同一套 CLI
 
 ## 平台
 - **macOS**：仅 Apple Silicon（arm64），未经公证（v1 不做 Intel）
 - **Windows**：Windows 10 / 11 x64。安装版支持应用内一键更新，便携版不支持。支持 Clash Verge Rev 与 FlClash
-- 命令行工具目前仅 macOS
+- 命令行工具在 macOS 与 Windows 上提供，命令与 Mac 版一致
 - Intel Mac 与移动端不在范围内
 - 分发：GitHub Releases（macOS `.dmg`，Windows 安装包 `.exe` 与便携 zip）
 
@@ -81,7 +81,7 @@
 刷新节点后先 `runLightGate`：客户端是否连上、海外是否大致通、是否像未走代理直连。不过则口语提示，不进入节点测评。
 
 ### CLI（0.1.12 骨架；0.1.16 收口 + 最小 serve；0.1.17 面向 AI 助手补齐）
-与 GUI **共用** `lib/runner` + `egress` + `score` + `mihomo`。**支持 `--client verge`**（Clash Verge / Clash Verge Rev）与 **`--client flclash`**（FlClash）。命令行目前只在 macOS 上提供。
+与 GUI **共用** `lib/runner` + `egress` + `score` + `mihomo`。**支持 `--client verge`**（Clash Verge / Clash Verge Rev）与 **`--client flclash`**（FlClash）。macOS 与 Windows 使用同一套命令；Windows 上 Verge 走命名管道，FlClash 走本机 `127.0.0.1:9090`。macOS 14 以下的 `check` / `env` 返回 `os_unsupported`。
 
 ```text
 clash-assist --cli discover --client verge
