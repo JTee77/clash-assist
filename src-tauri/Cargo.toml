@@ -5,6 +5,8 @@ license = "GPL-3.0-or-later"
 description = "Clash Assist (Clash伴侣) — macOS Apple Silicon proxy egress diagnostics"
 authors = ["JTee77"]
 edition = "2021"
+# src/bin/cli_stdio_probe.rs is a test double. Tauri must keep bundling this binary.
+default-run = "clash-assist"
 
 [lib]
 name = "clash_assist_lib"
@@ -58,6 +60,7 @@ windows-sys = { version = "0.61", features = [
   "Win32_Security_Authorization",      # ConvertSidToStringSidW、GetSecurityInfo、GetNamedSecurityInfoW、ConvertStringSecurityDescriptorToSecurityDescriptorW
   "Win32_System_Threading",            # OpenProcess、OpenProcessToken、QueryFullProcessImageNameW、GetCurrentProcess、OpenThreadToken（测试）
   "Win32_System_Pipes",                # GetNamedPipeServerProcessId、ImpersonateNamedPipeClient（测试）
+  "Win32_System_Console",              # CLI：AttachConsole、SetConsoleCtrlHandler（Ctrl+C 先切回）
   "Win32_Storage_FileSystem",          # SECURITY_ANONYMOUS、FILE_SHARE_READ、CreateDirectoryW、GetFinalPathNameByHandleW、GetFileVersionInfo*W、VerQueryValueW
   "Win32_System_Registry",             # RegGetValueW（install_kind）
   "Win32_System_Diagnostics_ToolHelp", # CreateToolhelp32Snapshot、Process32FirstW/NextW（L2 ③）

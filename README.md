@@ -72,12 +72,17 @@
 
 ---
 
-## 命令行支持（进阶 / 自动化，目前仅 Mac）
+## 命令行支持（进阶 / 自动化）
 
-除了图形界面，Mac 版 Clash伴侣还内置了完整的命令行工具（与界面共享检测结果缓存）。运行一次安装命令后即可在终端直接使用 `clash-assist`：
+除了图形界面，Mac 与 Windows 版都内置了同一套命令行（与界面共享检测结果缓存）。运行一次安装命令后即可在终端直接使用 `clash-assist`：
 
 ```bash
+# macOS
 "/Applications/Clash Assist.app/Contents/MacOS/clash-assist" --cli install-shim
+clash-assist --cli help
+
+# Windows（PowerShell 或 cmd）
+& "$env:LOCALAPPDATA\Clash Assist\clash-assist.exe" --cli install-shim
 clash-assist --cli help
 ```
 

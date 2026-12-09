@@ -430,7 +430,11 @@ export function roundDeep<T>(v: T, digits = 2, key?: string): T {
   if (Array.isArray(v)) return v.map((x) => roundDeep(x, digits, key)) as T;
   if (v && typeof v === "object") {
     const out: Record<string, unknown> = {};
-    for (const [k, x] of Object.entries(v)) out[k] = roundDeep(x, digits, k);
+    for (const [k, x] of Object.entries(v)) {
+      // Windows DNS 卡的网卡名 / 内网 DNS。缓存写入前已去掉；CLI JSON 同样不输出。
+      if (k === "adapterHint") continue;
+      out[k] = roundDeep(x, digits, k);
+    }
     return out as T;
   }
   return v;
@@ -552,6 +556,32 @@ export type UpdateCheckData = {
 };
 
 export type UpdateChecker = () => Promise<UpdateCheckData>;
+
+/** install-shim 的 `next` / `warning`。Mac 文案保持原样；Windows（`shell: "cmd"`）改成 PowerShell PATH。 */
+function shimInstallData(r: Record<string, unknown>): Record<string, unknown> {
+  const onPath = r.onPath === true;
+  const dir = String(r.dir ?? "");
+  const path = String(r.path ?? dir);
+  const windows = r.shell === "cmd";
+  const psDir = dir.replace(/'/g, "''");
+  const next = onPath
+    ? "现在可以直接运行：clash-assist discover --client verge"
+    : windows
+      ? `${dir} 不在 PATH 里。在 PowerShell 里执行后重开终端：[Environment]::SetEnvironmentVariable('Path', (([Environment]::GetEnvironmentVariable('Path','User')) + ';${psDir}').Trim(';'), 'User')；或直接运行 ${path}`
+      : `${dir} 不在 PATH 里：把 export PATH="${dir}:$PATH" 加到 ~/.zshrc 后重开终端；或直接用 ${path}`;
+  const warning =
+    r.targetIsDevBuild === true
+      ? windows
+        ? "shim 指向的是开发构建（target\\debug 或 target\\release）。正式使用请从已安装的 Clash Assist 重新运行 install-shim。"
+        : "shim 指向的是开发构建（target/debug|release）。正式使用请从 /Applications 里的应用重新运行 install-shim。"
+      : null;
+  return {
+    ...r,
+    appBinary: windows && typeof r.target === "string" ? r.target : CLI_APP_BINARY,
+    next,
+    warning,
+  };
+}
 
 /** 对外入口：调度 + 数字取整 + 进度 start/done。 */
 export async function dispatchCli(
@@ -690,23 +720,7 @@ async function dispatchInner(
     }
     try {
       const r = (await opts.installShim(parsed.dir)) as Record<string, unknown>;
-      const onPath = r.onPath === true;
-      const dir = String(r.dir ?? "");
-      return okEnvelope(
-        cmd,
-        {
-          ...r,
-          appBinary: CLI_APP_BINARY,
-          next: onPath
-            ? "现在可以直接运行：clash-assist discover --client verge"
-            : `${dir} 不在 PATH 里：把 export PATH="${dir}:$PATH" 加到 ~/.zshrc 后重开终端；或直接用 ${r.path ?? dir}`,
-          warning:
-            r.targetIsDevBuild === true
-              ? "shim 指向的是开发构建（target/debug|release）。正式使用请从 /Applications 里的应用重新运行 install-shim。"
-              : null,
-        },
-        ver,
-      );
+      return okEnvelope(cmd, shimInstallData(r), ver);
     } catch (err) {
       const e = err as { code?: unknown; message?: unknown };
       const code = typeof e?.code === "string" ? e.code : "shim_failed";

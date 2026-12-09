@@ -1,12 +1,22 @@
 #[cfg(target_os = "macos")]
 mod app_menu;
-// Windows 首版不提供 CLI（windows-plan §2.5）：shim / serve 整体不编译，
-// 桥命令改为返回 `cli_unavailable::CLI_UNAVAILABLE` 的桩。
-#[cfg(not(windows))]
+// CLI 与 Mac 同一套命令。Windows 的 shim 是 cmd + PowerShell（见 cli_shim_win），
+// serve 与 Mac 共用 cli_serve。
+mod cli_ctrl;
 mod cli_serve;
+#[cfg(windows)]
+mod cli_console;
 #[cfg(not(windows))]
 mod cli_shim;
-mod cli_unavailable;
+mod cli_shim_win;
+
+/// 集成测试定位 Windows shim。`cargo test --lib` 不会把 `src/bin` 写到
+/// `target/debug/<name>.exe`，所以 stdout 探测放在 `tests/`，由 Cargo 提供二进制路径。
+/// 不是产品命令。
+#[doc(hidden)]
+pub mod cli_win_shim_test {
+    pub use crate::cli_shim_win::{install_at, SHIM_CMD};
+}
 mod dns;
 mod dns_query;
 #[cfg(windows)]
@@ -488,17 +498,9 @@ fn show_vite_dead_page(win: &tauri::WebviewWindow, reason: &str) {
 }
 
 /// CLI mode: argv as seen by the process (includes binary path).
-#[cfg(not(windows))]
 #[tauri::command]
 fn get_cli_argv() -> Vec<String> {
     std::env::args().collect()
-}
-
-/// Windows 不提供 CLI：恒为空。
-#[cfg(windows)]
-#[tauri::command]
-fn get_cli_argv() -> Vec<String> {
-    Vec::new()
 }
 
 /// CLI 子命令全集。
@@ -557,18 +559,10 @@ pub fn is_cli_mode_args(args: &[String]) -> bool {
 }
 
 /// True when process was launched in CLI mode (see `is_cli_mode_args`).
-#[cfg(not(windows))]
 #[tauri::command]
 fn is_cli_mode() -> bool {
     let args: Vec<String> = std::env::args().collect();
     is_cli_mode_args(&args)
-}
-
-/// Windows 不提供 CLI：无论 argv 如何都按 GUI 启动。
-#[cfg(windows)]
-#[tauri::command]
-fn is_cli_mode() -> bool {
-    false
 }
 
 /// CLI 中断（Ctrl+C / SIGTERM / SIGHUP）。
@@ -637,7 +631,11 @@ fn cli_abort_requested() -> bool {
     {
         cli_signal::requested()
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        cli_console::abort_requested()
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         false
     }
@@ -672,26 +670,26 @@ struct CliOsInfo {
     major: Option<u32>,
 }
 
-#[cfg(not(windows))]
 #[tauri::command]
 fn cli_os_info() -> CliOsInfo {
-    let version = cli_shim::macos_version();
-    let major = version.as_deref().and_then(cli_shim::major_of);
-    CliOsInfo {
-        os: std::env::consts::OS,
-        version,
-        major,
+    // macOS < 14 的 check/env 闸门只看 os == "macos"。Windows 不报版本，避免误伤。
+    #[cfg(not(windows))]
+    {
+        let version = cli_shim::macos_version();
+        let major = version.as_deref().and_then(cli_shim::major_of);
+        CliOsInfo {
+            os: std::env::consts::OS,
+            version,
+            major,
+        }
     }
-}
-
-/// Windows：没有 macOS 版本号可报（`cli_shim` 不编译），返回占位值。
-#[cfg(windows)]
-#[tauri::command]
-fn cli_os_info() -> CliOsInfo {
-    CliOsInfo {
-        os: std::env::consts::OS,
-        version: None,
-        major: None,
+    #[cfg(windows)]
+    {
+        CliOsInfo {
+            os: std::env::consts::OS,
+            version: None,
+            major: None,
+        }
     }
 }
 
@@ -804,35 +802,18 @@ fn cli_install_shim(dir: Option<String>) -> Result<cli_shim::ShimResult, cli_shi
 #[tauri::command]
 fn cli_install_shim(
     dir: Option<String>,
-) -> Result<cli_unavailable::Unavailable, cli_unavailable::ShimError> {
-    let _ = dir;
-    Err(cli_unavailable::ShimError::unavailable())
+) -> Result<cli_shim_win::ShimResult, cli_shim_win::ShimError> {
+    cli_shim_win::install(dir.as_deref())
 }
 
-#[cfg(not(windows))]
 #[tauri::command]
 fn cli_serve_start(port: u16) -> Result<cli_serve::ServeStartInfo, String> {
     cli_serve::serve_start(port)
 }
 
-#[cfg(windows)]
-#[tauri::command]
-fn cli_serve_start(port: u16) -> Result<cli_unavailable::Unavailable, String> {
-    let _ = port;
-    Err(cli_unavailable::CLI_UNAVAILABLE.into())
-}
-
-#[cfg(not(windows))]
 #[tauri::command]
 fn cli_serve_poll(timeout_ms: u64) -> Result<Option<cli_serve::ServeJobView>, String> {
     cli_serve::serve_poll(timeout_ms)
-}
-
-#[cfg(windows)]
-#[tauri::command]
-fn cli_serve_poll(timeout_ms: u64) -> Result<Option<cli_unavailable::Unavailable>, String> {
-    let _ = timeout_ms;
-    Err(cli_unavailable::CLI_UNAVAILABLE.into())
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -843,29 +824,14 @@ struct ServeRespondRequest {
     body: String,
 }
 
-#[cfg(not(windows))]
 #[tauri::command]
 fn cli_serve_respond(req: ServeRespondRequest) -> Result<(), String> {
     cli_serve::serve_respond(req.id, req.status, req.body)
 }
 
-#[cfg(windows)]
-#[tauri::command]
-fn cli_serve_respond(req: ServeRespondRequest) -> Result<(), String> {
-    let _ = (req.id, req.status, req.body);
-    Err(cli_unavailable::CLI_UNAVAILABLE.into())
-}
-
-#[cfg(not(windows))]
 #[tauri::command]
 fn cli_serve_stop() -> Result<(), String> {
     cli_serve::serve_stop()
-}
-
-#[cfg(windows)]
-#[tauri::command]
-fn cli_serve_stop() -> Result<(), String> {
-    Err(cli_unavailable::CLI_UNAVAILABLE.into())
 }
 
 /// Exit the process after CLI finishes (code 0 = ok envelope, 1 = error).
@@ -953,6 +919,14 @@ fn migrate_legacy_identifier_dirs(new_id: &str) {
 }
 
 pub fn run() {
+    // 必须在第一次写 stdout 之前把 Windows 子系统进程接到父控制台（或保留已传入的管道）。
+    #[cfg(windows)]
+    {
+        let args: Vec<String> = std::env::args().collect();
+        if is_cli_mode_args(&args) {
+            cli_console::prepare();
+        }
+    }
     install_panic_log_hook();
     // S-2 / S-R4：扫描用的标记常量（正向对照；e2e 构建另有 e2e 标记）留在 exe 里。
     update_check::keep_build_markers();
@@ -1158,41 +1132,47 @@ mod cli_mode_tests {
     }
 }
 
-/// Windows：CLI 桥命令必须是返回错误的桩（windows-plan §2.5、§6 M0）。
+/// Windows CLI 与 Mac 走同一套 argv 判定；本测试进程本身不是 CLI。
 #[cfg(all(test, windows))]
-mod cli_windows_stub_tests {
+mod cli_windows_tests {
     use super::*;
-    use crate::cli_unavailable::CLI_UNAVAILABLE;
 
     #[test]
-    fn cli_is_never_enabled_on_windows() {
+    fn cli_mode_follows_argv_on_windows() {
         assert!(!is_cli_mode());
-        assert!(get_cli_argv().is_empty());
+        assert_eq!(get_cli_argv(), std::env::args().collect::<Vec<_>>());
         let info = cli_os_info();
         assert_eq!(info.os, "windows");
         assert!(info.version.is_none() && info.major.is_none());
+        assert!(is_cli_mode_args(&[
+            "clash-assist.exe".into(),
+            "--cli".into(),
+            "discover".into(),
+            "--client".into(),
+            "flclash".into(),
+        ]));
+        assert!(is_cli_mode_args(&[
+            "clash-assist.exe".into(),
+            "check".into(),
+            "current".into(),
+        ]));
+        assert!(!is_cli_mode_args(&["clash-assist.exe".into()]));
     }
 
     #[test]
-    fn cli_bridge_commands_return_errors_on_windows() {
-        let shim = cli_install_shim(None).expect_err("install-shim must fail on Windows");
-        assert_eq!(shim.code, "unsupported_platform");
-        assert_eq!(shim.message, CLI_UNAVAILABLE);
-        assert_eq!(
-            cli_serve_start(0).expect_err("serve_start"),
-            CLI_UNAVAILABLE
-        );
-        assert_eq!(cli_serve_poll(0).expect_err("serve_poll"), CLI_UNAVAILABLE);
-        let req = ServeRespondRequest {
-            id: 1,
-            status: 200,
-            body: String::new(),
-        };
-        assert_eq!(
-            cli_serve_respond(req).expect_err("serve_respond"),
-            CLI_UNAVAILABLE
-        );
-        assert_eq!(cli_serve_stop().expect_err("serve_stop"), CLI_UNAVAILABLE);
+    fn install_shim_writes_into_the_requested_directory() {
+        let dir = std::env::temp_dir().join(format!("ca-cli-shim-cmd-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let result = cli_install_shim(Some(dir.display().to_string())).expect("install-shim");
+        assert_eq!(result.shell, "cmd");
+        assert!(result.path.ends_with("clash-assist.cmd"));
+        assert!(crate::safe_fs::is_file(std::path::Path::new(&result.path)));
+        let ps1 = dir.join("clash-assist.ps1");
+        assert!(crate::safe_fs::is_file(&ps1));
+        let body = crate::safe_fs::read_to_string(&ps1).expect("ps1");
+        assert!(body.contains("--cli"));
+        assert!(body.contains(&result.target));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

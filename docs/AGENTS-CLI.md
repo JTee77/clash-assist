@@ -7,8 +7,9 @@
 按顺序尝试：
 
 1. `command -v clash-assist`（用户运行过 `install-shim` 后存在；shim 自带 `--cli`，再加一次 `--cli` 也没关系）
-2. `"/Applications/Clash Assist.app/Contents/MacOS/clash-assist" --cli …`
-3. 开发仓库里：`src-tauri/target/release/clash-assist --cli …`（debug 构建需要 Vite 在 127.0.0.1:1420）
+2. macOS：`"/Applications/Clash Assist.app/Contents/MacOS/clash-assist" --cli …`
+3. Windows：`"%LOCALAPPDATA%\Clash Assist\clash-assist.exe" --cli …`（脚本请先 `install-shim`，再用 `clash-assist`，这样 shell 会等待并拿到 stdout）
+4. 开发仓库里：`src-tauri/target/release/clash-assist --cli …`（debug 构建需要 Vite 在 127.0.0.1:1420）
 
 没有 shim 时可以建议用户运行一次（会写文件到 PATH 目录，先征得同意）：
 
@@ -16,7 +17,7 @@
 "/Applications/Clash Assist.app/Contents/MacOS/clash-assist" --cli install-shim
 ```
 
-支持 macOS 上的 Clash Verge（`--client verge`）与 FlClash（`--client flclash`）。`check` / `env` 需要 **macOS 14+**，更早系统返回 `os_unsupported`。
+macOS 与 Windows 都支持 Clash Verge（`--client verge`）与 FlClash（`--client flclash`），命令和 JSON 相同。`check` / `env` 在 **macOS 14 以下**返回 `os_unsupported`；Windows 没有这条限制。Windows 上 Verge 走命名管道，FlClash 走本机 TCP（官方 `127.0.0.1:9090`），与图形界面同一套发现逻辑。
 
 ## 2. 先读机器可读清单
 
