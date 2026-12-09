@@ -849,30 +849,74 @@ export async function getProxies(config: ControllerConfig): Promise<GetProxiesRe
   };
 }
 
+export type DelayProbeFailure = "controller" | "node";
+
+/**
+ * `delay` 是测到的毫秒数。
+ * `failure: "controller"`：请求没打成（连不上、鉴权、非探测失败的状态码、响应解析不了）。
+ * `failure: "node"`：控制器回报了这次延迟探测失败（节点超时、探测错误、或找不到这个节点）。
+ */
+export type DelayProbeDetail = {
+  delay: number | null;
+  failure: DelayProbeFailure | null;
+};
+
+function measuredDelay(json: unknown): number | null {
+  if (!json || typeof json !== "object") return null;
+  const delay = (json as { delay?: unknown }).delay;
+  return typeof delay === "number" && Number.isFinite(delay) && delay > 0 ? delay : null;
+}
+
+/** 控制器已经给出的延迟接口响应。没有响应算控制器失败，不把节点判死。 */
+export function detailFromDelayResponse(res: HttpResult | null | undefined): DelayProbeDetail {
+  if (!res) return { delay: null, failure: "controller" };
+  // Mihomo 对「探测做完了，但这个节点没通」用 408 / 503 / 504。
+  if (res.status === 408 || res.status === 503 || res.status === 504) {
+    return { delay: null, failure: "node" };
+  }
+  if (res.status === 404) return { delay: null, failure: "node" };
+  if (res.status !== 200) return { delay: null, failure: "controller" };
+  const delay = measuredDelay(res.json);
+  if (delay == null) return { delay: null, failure: "controller" };
+  return { delay, failure: null };
+}
+
+export async function probeDelayDetail(
+  config: ControllerConfig,
+  nodeName: string,
+  url: string,
+  timeout = 2500,
+): Promise<DelayProbeDetail> {
+  const enc = encodeURIComponent(nodeName);
+  const path = `/proxies/${enc}/delay?timeout=${timeout}&url=${encodeURIComponent(url)}`;
+  const controller = await openControllerRead(config, path, timeout + 800);
+  if (!controller) return { delay: null, failure: "controller" };
+  let res: HttpResult | undefined = controller.response;
+  if (res.status === 404) {
+    // Provider-only nodes are not addressable via /proxies/:name in Mihomo.
+    // Do not call a whole-provider healthcheck (it probes unrelated nodes).
+    const providers = await controller.read("/providers/proxies", 5000);
+    const providerMap = (providers?.json as { providers?: ProviderMap } | null)?.providers;
+    if (!providers || !is2xx(providers.status) || !providerMap || typeof providerMap !== "object") {
+      return { delay: null, failure: "controller" };
+    }
+    const found = resolveProviderNode(providerMap, nodeName);
+    if (!found) return { delay: null, failure: "node" };
+    const providerPath = `/providers/proxies/${encodeURIComponent(found.provider)}/${enc}/healthcheck?timeout=${timeout}&url=${encodeURIComponent(url)}`;
+    const next = await controller.read(providerPath, timeout + 800);
+    if (!next) return { delay: null, failure: "controller" };
+    res = next;
+  }
+  return detailFromDelayResponse(res);
+}
+
 export async function probeDelay(
   config: ControllerConfig,
   nodeName: string,
   url: string,
   timeout = 2500,
 ): Promise<number | null> {
-  const enc = encodeURIComponent(nodeName);
-  const path = `/proxies/${enc}/delay?timeout=${timeout}&url=${encodeURIComponent(url)}`;
-  const controller = await openControllerRead(config, path, timeout + 800);
-  let res = controller?.response;
-  if (res?.status === 404 && controller) {
-    // Provider-only nodes are not addressable via /proxies/:name in Mihomo.
-    // Do not call a whole-provider healthcheck (it probes unrelated nodes).
-    const providers = await controller.read("/providers/proxies", 5000);
-    const providerMap = (providers?.json as { providers?: ProviderMap } | null)?.providers;
-    if (!providers || !is2xx(providers.status) || !providerMap || typeof providerMap !== "object") return null;
-    const found = resolveProviderNode(providerMap, nodeName);
-    if (!found) return null;
-    const providerPath = `/providers/proxies/${encodeURIComponent(found.provider)}/${enc}/healthcheck?timeout=${timeout}&url=${encodeURIComponent(url)}`;
-    res = await controller.read(providerPath, timeout + 800) ?? undefined;
-  }
-  if (!res || res.status !== 200 || !res.json) return null;
-  const delay = (res.json as { delay?: number }).delay;
-  return typeof delay === "number" && Number.isFinite(delay) && delay > 0 ? delay : null;
+  return (await probeDelayDetail(config, nodeName, url, timeout)).delay;
 }
 
 

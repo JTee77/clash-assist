@@ -84,6 +84,7 @@ export const en: Messages = {
   "home.success": "Done",
   "home.failed": "Failed",
   "home.cachedAt": "Past scores · {time}",
+  "home.cachedRecordAt": "Past record · {time}",
   "home.envTitle": "Environment leak check",
   "home.envSub": "Checks the current exit · no node test needed",
   "home.envChecking": "Checking…",

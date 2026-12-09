@@ -3,6 +3,8 @@ import {
   RESULT_CACHE_TTL_MS,
   cacheScopeFor,
   formatCachedTime,
+  formatHistoricalRecordTime,
+  historicalDelayBatchMessage,
   loadCachedResults,
   mergeScoreList,
   saveCachedEnvCards,
@@ -161,5 +163,157 @@ describe("resultCache", () => {
     const prevDay = new Date(2026, 9, 17, 21, 40, 0).toISOString();
     expect(formatCachedTime(sameDay, now)).toBe("09:05");
     expect(formatCachedTime(prevDay, now)).toBe("10-17 21:40");
+  });
+
+  it("formats a historical delay-probe record with the date even on the same day", () => {
+    const recorded = new Date(2026, 11, 4, 14, 47, 28);
+    expect(formatHistoricalRecordTime(recorded.toISOString(), new Date(2026, 11, 9, 10, 0, 0))).toBe(
+      "12-04 14:47",
+    );
+    expect(formatHistoricalRecordTime(recorded.toISOString(), new Date(2026, 11, 4, 18, 0, 0))).toBe(
+      "12-04 14:47",
+    );
+    expect(
+      formatHistoricalRecordTime(
+        new Date(2025, 11, 30, 9, 5, 0).toISOString(),
+        new Date(2026, 0, 2, 12, 0, 0),
+      ),
+    ).toBe("2025-12-30 09:05");
+    const message = historicalDelayBatchMessage(recorded.toISOString());
+    expect(message).toContain("历史记录");
+    expect(message).toContain("12-04 14:47");
+    expect(message).not.toContain("不可用");
+  });
+});
+
+const DELAY_PROBE_FAILURE = "延迟探测失败，按不可用处理。";
+
+function deadCached(
+  nodeName: string,
+  ranAt: string,
+  delayProbe?: "node",
+): NodeScoreResult {
+  return {
+    nodeName,
+    stars: "unavailable",
+    totalScore: 0,
+    blurb: DELAY_PROBE_FAILURE,
+    breakdown: [
+      { key: "availability", label: "可用性", weight: 0.25, score: 0, note: DELAY_PROBE_FAILURE },
+    ],
+    cards: [],
+    ranAt,
+    ...(delayProbe ? { delayProbe } : {}),
+  };
+}
+
+describe("resultCache whole-batch delay probe failure", () => {
+  beforeEach(() => {
+    (globalThis as Record<string, unknown>).__TEST_STORAGE__ = true;
+    Object.defineProperty(globalThis, "localStorage", {
+      value: makeStorage(),
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  it("does not restore a one-second batch of untagged delay-probe failures as unavailable", () => {
+    const base = Date.parse("2026-12-04T06:47:27.000Z");
+    const scores = Array.from({ length: 37 }, (_, i) =>
+      deadCached(`node-${i}`, new Date(base + i * 25).toISOString()),
+    );
+    const updatedAt = "2026-12-04T09:38:00.000Z";
+    saveCachedScores("verge", scores, updatedAt);
+
+    const loaded = loadCachedResults(
+      "verge",
+      scores.map((s) => s.nodeName),
+      Date.parse("2026-12-09T02:00:00.000Z"),
+    );
+    expect(loaded?.scores).toEqual([]);
+    expect(loaded?.scoresUpdatedAt).toBeNull();
+    expect(loaded?.discardedDelayBatchAt).toBe(scores[36]!.ranAt);
+    expect(JSON.stringify(loaded?.scores)).not.toContain("unavailable");
+  });
+
+  it("withholds a batch bigger than one precheck wave when timestamps still fit inside one timeout", () => {
+    const base = Date.parse("2026-12-04T06:47:27.000Z");
+    const scores = Array.from({ length: 13 }, (_, i) =>
+      deadCached(`w-${i}`, new Date(base + i * 300).toISOString()),
+    );
+    saveCachedScores("verge", scores, "2026-12-04T09:38:00.000Z");
+    const loaded = loadCachedResults(
+      "verge",
+      scores.map((s) => s.nodeName),
+      Date.parse("2026-12-09T02:00:00.000Z"),
+    );
+    expect(loaded?.scores).toEqual([]);
+    expect(loaded?.discardedDelayBatchAt).toBe(scores[12]!.ranAt);
+  });
+
+  it("still restores delay-probe failures that took longer than one probe timeout", () => {
+    const base = Date.parse("2026-12-04T06:47:27.000Z");
+    const scores = [0, 1, 2].map((i) =>
+      deadCached(`slow-${i}`, new Date(base + i * 15_000).toISOString()),
+    );
+    saveCachedScores("verge", scores, "2026-12-04T09:38:00.000Z");
+    const loaded = loadCachedResults(
+      "verge",
+      scores.map((s) => s.nodeName),
+      Date.parse("2026-12-09T02:00:00.000Z"),
+    );
+    expect(loaded?.scores.map((s) => s.nodeName)).toEqual(["slow-0", "slow-1", "slow-2"]);
+    expect(loaded?.scores.every((s) => s.stars === "unavailable")).toBe(true);
+    expect(loaded?.discardedDelayBatchAt).toBeNull();
+  });
+
+  it("drops only the fast untagged cluster and keeps real scores and tagged node failures", () => {
+    const base = Date.parse("2026-12-04T06:47:27.000Z");
+    const cluster = [0, 1, 2].map((i) =>
+      deadCached(`bad-${i}`, new Date(base + i * 100).toISOString()),
+    );
+    const tagged = deadCached("tagged", new Date(base + 50).toISOString(), "node");
+    const real = makeScore("HK 01", 4, 80);
+    saveCachedScores("verge", [...cluster, tagged, real], "2026-12-04T09:38:00.000Z");
+    const loaded = loadCachedResults(
+      "verge",
+      ["bad-0", "bad-1", "bad-2", "tagged", "HK 01"],
+      Date.parse("2026-12-09T02:00:00.000Z"),
+    );
+    expect(loaded?.scores.map((s) => s.nodeName).sort()).toEqual(["HK 01", "tagged"]);
+    expect(loaded?.discardedDelayBatchAt).toBe(cluster[2]!.ranAt);
+    expect(loaded?.scores.find((s) => s.nodeName === "tagged")?.stars).toBe("unavailable");
+  });
+
+  it("still restores a single untagged delay-probe failure", () => {
+    const score = deadCached("only", "2026-12-04T06:47:27.000Z");
+    saveCachedScores("verge", [score], "2026-12-04T09:38:00.000Z");
+    const loaded = loadCachedResults(
+      "verge",
+      ["only"],
+      Date.parse("2026-12-09T02:00:00.000Z"),
+    );
+    expect(loaded?.scores.map((s) => s.nodeName)).toEqual(["only"]);
+    expect(loaded?.discardedDelayBatchAt ?? null).toBeNull();
+  });
+
+  it("keeps env cards when the node batch is withheld", () => {
+    const base = Date.parse("2026-12-04T06:47:27.000Z");
+    const scores = [0, 1].map((i) => deadCached(`n-${i}`, new Date(base + i * 100).toISOString()));
+    const t0 = "2026-12-04T09:38:00.000Z";
+    saveCachedScores("verge", scores, t0);
+    saveCachedEnvCards(
+      "verge",
+      [{ id: "dns-leak", title: "DNS 解析器", level: "pass", conclusion: "正常" }],
+      t0,
+    );
+    const loaded = loadCachedResults(
+      "verge",
+      ["n-0", "n-1"],
+      Date.parse("2026-12-09T02:00:00.000Z"),
+    );
+    expect(loaded?.scores).toEqual([]);
+    expect(loaded?.envCards).toHaveLength(1);
+    expect(loaded?.discardedDelayBatchAt).toBeTruthy();
   });
 });

@@ -1,5 +1,6 @@
 import type { CheckCard } from "../egress/types";
 import { starRank, type NodeScoreResult } from "../score";
+import { partitionDelayProbeScores } from "./delayBatch";
 
 export const RESULT_CACHE_PREFIX = "clash-assist.results.v1.";
 /** 缓存保留 7 天；超过则自动丢弃。 */
@@ -11,6 +12,11 @@ export type CachedResultEntry = {
   scores: NodeScoreResult[];
   envUpdatedAt: string | null;
   envCards: CheckCard[];
+  /**
+   * 读缓存时发现一整批「延迟探测失败」后，不把那些节点放进 `scores`。
+   * 这里只留那次记录的时间，供界面写成历史记录。不写入 localStorage。
+   */
+  discardedDelayBatchAt?: string | null;
 };
 
 export function cacheScopeFor(
@@ -140,8 +146,9 @@ export function loadCachedResults(
   const validSet = validNodeNames ? new Set(validNodeNames) : null;
   let scores: NodeScoreResult[] = [];
   let scoresUpdatedAt: string | null = null;
+  let discardedDelayBatchAt: string | null = null;
   if (isFresh(entry.scoresUpdatedAt, nowMs) && entry.scores.length > 0) {
-    scores = sortNodeScores(
+    const visible = sortNodeScores(
       entry.scores.filter(
         (s) =>
           s &&
@@ -149,6 +156,10 @@ export function loadCachedResults(
           (!validSet || validSet.has(s.nodeName)),
       ),
     );
+    // 一整批「延迟探测失败」更像当时没连上控制器，不当成这些节点现在不可用。
+    const parted = partitionDelayProbeScores(visible, entry.scoresUpdatedAt);
+    scores = sortNodeScores(parted.scores);
+    discardedDelayBatchAt = parted.discardedDelayBatchAt;
     if (scores.length > 0) {
       scoresUpdatedAt = entry.scoresUpdatedAt;
     }
@@ -167,13 +178,14 @@ export function loadCachedResults(
     envUpdatedAt = entry.envUpdatedAt;
   }
 
-  if (scores.length === 0 && envCards.length === 0) return null;
+  if (scores.length === 0 && envCards.length === 0 && !discardedDelayBatchAt) return null;
   return {
     version: 1,
     scoresUpdatedAt,
     scores,
     envUpdatedAt,
     envCards,
+    discardedDelayBatchAt,
   };
 }
 
@@ -242,4 +254,32 @@ export function formatCachedTime(
   const mo = pad2(d.getMonth() + 1);
   const da = pad2(d.getDate());
   return `${mo}-${da} ${hh}:${mm}`;
+}
+
+/**
+ * 历史记录始终带日期（同一天也写 `MM-DD HH:mm`）。
+ * 跨年再加年份。给「整批延迟探测没测成」用，不表示节点现在的状态。
+ */
+export function formatHistoricalRecordTime(
+  iso: string | null | undefined,
+  now = new Date(),
+): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return "";
+  const hh = pad2(d.getHours());
+  const mm = pad2(d.getMinutes());
+  const mo = pad2(d.getMonth() + 1);
+  const da = pad2(d.getDate());
+  const clock = `${mo}-${da} ${hh}:${mm}`;
+  if (d.getFullYear() !== now.getFullYear()) return `${d.getFullYear()}-${clock}`;
+  return clock;
+}
+
+/** CLI 读到整批失败记录时的说明：带日期，不把节点说成现在不可用。 */
+export function historicalDelayBatchMessage(iso: string | null | undefined): string {
+  const time = formatHistoricalRecordTime(iso);
+  return time
+    ? `本地有一条延迟探测的历史记录（${time}），当时没有测完，没有节点评分。`
+    : "本地有一条延迟探测的历史记录，当时没有测完，没有节点评分。";
 }

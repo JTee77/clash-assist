@@ -79,6 +79,7 @@ export function HomePage({
     barPct,
     cachedEnvTimeText,
     cachedNodesTimeText,
+    historicalBatchTimeText,
     refreshAndGate,
     runEnvCheck,
     openConfirmAll,
@@ -374,6 +375,10 @@ export function HomePage({
                   ) : !running && cachedNodesTimeText ? (
                     <span className="cache-tag" role="status">
                       {t("home.cachedAt", { time: cachedNodesTimeText })}
+                    </span>
+                  ) : !running && historicalBatchTimeText ? (
+                    <span className="cache-tag" role="status">
+                      {t("home.cachedRecordAt", { time: historicalBatchTimeText })}
                     </span>
                   ) : null}
                   {restoreError ? (

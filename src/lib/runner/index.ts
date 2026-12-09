@@ -32,5 +32,7 @@ export {
   mergeScoreList,
   sortNodeScores,
   formatCachedTime,
+  formatHistoricalRecordTime,
+  historicalDelayBatchMessage,
   type CachedResultEntry,
 } from "./resultCache";

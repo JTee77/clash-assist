@@ -10,18 +10,31 @@ import { CLI_SPEC } from "./spec";
 import { CLI_COMMANDS } from "./parse";
 import { parseFilterBody, parsedFromServeJob } from "./serve";
 import cliMd from "../../../docs/CLI.md?raw";
+import { saveCachedScores } from "../runner/resultCache";
 
-const h = vi.hoisted(() => ({
-  runNodeDiagnostics: vi.fn(),
-  runLightGate: vi.fn(),
-  discoverAndProbe: vi.fn(),
-  getProxies: vi.fn(),
-  resolveSelectorSnapshot: vi.fn(),
-  findSelectorGroup: vi.fn(),
-  switchProxy: vi.fn(),
-  restoreProxy: vi.fn(),
-  probeDelay: vi.fn(),
-}));
+const h = vi.hoisted(() => {
+  const probeDelay = vi.fn();
+  const probeDelayDetail = vi.fn(async (...args: unknown[]) => {
+    const value = await probeDelay(...args);
+    if (value && typeof value === "object" && "failure" in value) return value;
+    if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+      return { delay: value, failure: null };
+    }
+    return { delay: null, failure: "node" };
+  });
+  return {
+    runNodeDiagnostics: vi.fn(),
+    runLightGate: vi.fn(),
+    discoverAndProbe: vi.fn(),
+    getProxies: vi.fn(),
+    resolveSelectorSnapshot: vi.fn(),
+    findSelectorGroup: vi.fn(),
+    switchProxy: vi.fn(),
+    restoreProxy: vi.fn(),
+    probeDelay,
+    probeDelayDetail,
+  };
+});
 
 vi.mock("../egress", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../egress")>()),
@@ -40,6 +53,7 @@ vi.mock("../mihomo", async (importOriginal) => ({
   switchProxy: h.switchProxy,
   restoreProxy: h.restoreProxy,
   probeDelay: h.probeDelay,
+  probeDelayDetail: h.probeDelayDetail,
 }));
 
 const { dispatchCli } = await import("./dispatch");
@@ -455,6 +469,31 @@ describe("CLI ↔ GUI 缓存互通（--cached）", () => {
       configurable: true,
       writable: true,
     });
+  });
+
+  it("整批延迟探测失败的缓存只说明是历史记录，不把节点报成不可用", async () => {
+    const base = Date.parse("2026-12-04T06:47:27.000Z");
+    const reason = "延迟探测失败，按不可用处理。";
+    saveCachedScores(
+      "verge",
+      ["HK 01", "JP 01", "US 01"].map((name, i) => ({
+        nodeName: name,
+        stars: "unavailable" as const,
+        totalScore: 0,
+        blurb: reason,
+        breakdown: [],
+        cards: [],
+        ranAt: new Date(base + i * 200).toISOString(),
+      })),
+      "2026-12-04T09:38:00.000Z",
+    );
+    const r = await run(["check", "all", "-c", "verge", "--cached"]);
+    expect(r.ok).toBe(false);
+    expect(r.error?.code).toBe("cache_empty");
+    expect(r.error?.message).toContain("历史记录");
+    expect(r.error?.message).not.toContain("不可用");
+    expect(JSON.stringify(r.data ?? {})).not.toContain("unavailable");
+    noNetworkTouched();
   });
 
   it("无缓存时 check --cached / env --cached → cache_empty", async () => {

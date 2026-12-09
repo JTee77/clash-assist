@@ -23,6 +23,7 @@ import {
 } from "../mihomo";
 import {
   cacheScopeFor,
+  historicalDelayBatchMessage,
   loadCachedResults,
   runEnv,
   saveCachedEnvCards,
@@ -870,7 +871,9 @@ async function dispatchInner(
           return errEnvelope(
             "check",
             "cache_empty",
-            "本地还没有节点检测的缓存结果（或已过期）。",
+            cached?.discardedDelayBatchAt
+              ? historicalDelayBatchMessage(cached.discardedDelayBatchAt)
+              : "本地还没有节点检测的缓存结果（或已过期）。",
             ver,
           );
         }

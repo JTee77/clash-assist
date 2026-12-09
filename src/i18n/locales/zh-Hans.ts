@@ -82,6 +82,7 @@ export const zhHans = {
   "home.success": "成功",
   "home.failed": "失败",
   "home.cachedAt": "历史评分 · {time}",
+  "home.cachedRecordAt": "历史记录 · {time}",
   "home.envTitle": "环境泄漏检查",
   "home.envSub": "对当前出口体检 · 不需先测节点",
   "home.envChecking": "检查中…",

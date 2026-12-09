@@ -84,6 +84,7 @@ export const zhHant: Messages = {
   "home.success": "成功",
   "home.failed": "失敗",
   "home.cachedAt": "歷史評分 · {time}",
+  "home.cachedRecordAt": "歷史記錄 · {time}",
   "home.envTitle": "環境洩漏檢查",
   "home.envSub": "對目前出口健檢 · 不需先測節點",
   "home.envChecking": "檢查中…",

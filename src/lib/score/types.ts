@@ -33,6 +33,11 @@ export type NodeScoreResult = {
   fakeLowLatencyTip?: string;
   cards: CheckCard[];
   ranAt: string;
+  /**
+   * 测全部预检里，控制器明确回报了「这个节点的延迟探测失败」。
+   * 整批请求失败不会写这个字段，也不会进结果缓存。节点格子不展示它。
+   */
+  delayProbe?: "node";
 };
 
 export type VpnTier = "完美" | "很好" | "能用" | "勉强" | "有问题";

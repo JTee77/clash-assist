@@ -6,7 +6,7 @@ import { mapPool, runNodeDiagnostics } from "../egress";
 import {
   findSelectorGroup,
   nodeTestBlockReason,
-  probeDelay,
+  probeDelayDetail,
   refreshClashMode,
   resolveSelectorSnapshot,
   restoreProxy,
@@ -24,9 +24,14 @@ import {
 import { DELAY_URL, NODE_PLACEHOLDERS, asRunning } from "./placeholders";
 import { snapshotTrafficLeaf } from "./inUse";
 import { planRestore, restoreErrorFor } from "./restore";
+import {
+  DELAY_PROBE_FAILURE_REASON,
+  PRECHECK_CONCURRENCY,
+  PROBE_BATCH_INCOMPLETE,
+  shouldDiscardProbeBatch,
+} from "./delayBatch";
 import type { RunnerHooks, TestAllContext } from "./types";
 
-const CULL_CONCURRENCY = 12;
 const CLIENT_DEAD_FRESH_MS = 10 * 60 * 1000;
 
 function sortScores(list: NodeScoreResult[]): NodeScoreResult[] {
@@ -189,14 +194,23 @@ export async function testAll(
       }
     } else {
       let cullDone = 0;
-      const cullOut = await mapPool(toCheck, CULL_CONCURRENCY, async (n) => {
+      const cullOut = await mapPool(toCheck, PRECHECK_CONCURRENCY, async (n) => {
         if (shouldAbort()) {
-          return { n, delay: null as number | null, skipped: true };
+          return {
+            n,
+            delay: null as number | null,
+            failure: null,
+            skipped: true,
+            startedAt: 0,
+            finishedAt: 0,
+          };
         }
-        let delay = await probeDelay(config!, n.name, DELAY_URL, 5000);
-        if (delay == null && !shouldAbort()) {
-          delay = await probeDelay(config!, n.name, DELAY_URL, 5000);
+        const startedAt = Date.now();
+        let detail = await probeDelayDetail(config!, n.name, DELAY_URL, 5000);
+        if (detail.delay == null && !shouldAbort()) {
+          detail = await probeDelayDetail(config!, n.name, DELAY_URL, 5000);
         }
+        const finishedAt = Date.now();
         cullDone += 1;
         hooks.onProgress({
           text: `连通性预检 ${cullDone}/${toCheck.length}`, stage: "precheck",
@@ -205,15 +219,34 @@ export async function testAll(
           // 预检并发，不挂节点名（避免进度文案狂跳；阶段语完整显示）
           testingNode: undefined,
         });
-        if (delay == null && !shouldAbort()) {
-          upsertScore(scoreDeadNode(n.name, "延迟探测失败，按不可用处理。"));
-        }
-        return { n, delay, skipped: false };
+        return {
+          n,
+          delay: detail.delay,
+          failure: detail.failure,
+          skipped: false,
+          startedAt,
+          finishedAt,
+        };
       });
+      if (shouldAbort()) return stopClean();
+      // 整批立刻失败（控制器没接住，或短到不可能是逐节点超时）不记成不可用，也不进缓存。
+      if (shouldDiscardProbeBatch(cullOut)) {
+        hooks.onHint?.(PROBE_BATCH_INCOMPLETE);
+        hooks.onScores?.(sortScores(results));
+        hooks.onProgress(null);
+        return false;
+      }
       for (const row of cullOut) {
         if (row.skipped) continue;
-        if (row.delay == null) continue;
-        alive.push(row.n);
+        if (row.delay != null) {
+          alive.push(row.n);
+          continue;
+        }
+        // 控制器请求失败不是这个节点的探测结果，留下未测。
+        if (row.failure === "controller") continue;
+        const score = scoreDeadNode(row.n.name, DELAY_PROBE_FAILURE_REASON);
+        score.delayProbe = "node";
+        upsertScore(score);
       }
     }
 
