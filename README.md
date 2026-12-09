@@ -81,8 +81,12 @@
 "/Applications/Clash Assist.app/Contents/MacOS/clash-assist" --cli install-shim
 clash-assist --cli help
 
-# Windows（PowerShell 或 cmd）
+# Windows（PowerShell）
 & "$env:LOCALAPPDATA\Clash Assist\clash-assist.exe" --cli install-shim
+clash-assist --cli help
+
+# Windows（cmd）
+"%LOCALAPPDATA%\Clash Assist\clash-assist.exe" --cli install-shim
 clash-assist --cli help
 ```
 

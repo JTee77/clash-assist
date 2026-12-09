@@ -60,12 +60,21 @@ The first time you run **Environment leak check**, macOS may ask for **Local Net
 
 ---
 
-## Command-Line Interface (CLI, macOS only for now)
+## Command-Line Interface (CLI)
 
-On macOS, Clash Assist also ships with a built-in CLI that shares cached results with the GUI. Run the following once to install the `clash-assist` command into your `PATH`:
+Besides the graphical interface, the Mac and Windows builds both include the same command line (sharing cached results with the GUI). Run the install command once, then use `clash-assist` directly in the terminal:
 
 ```bash
+# macOS
 "/Applications/Clash Assist.app/Contents/MacOS/clash-assist" --cli install-shim
+clash-assist --cli help
+
+# Windows (PowerShell)
+& "$env:LOCALAPPDATA\Clash Assist\clash-assist.exe" --cli install-shim
+clash-assist --cli help
+
+# Windows (cmd)
+"%LOCALAPPDATA%\Clash Assist\clash-assist.exe" --cli install-shim
 clash-assist --cli help
 ```
 
