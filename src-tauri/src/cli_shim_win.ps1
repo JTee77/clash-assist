@@ -73,9 +73,18 @@ try {
     $e.Cancel = $true
   })
 } catch {}
-[void]$p.Start()
+try {
+  [void]$p.Start()
+} catch {
+  [Console]::Error.WriteLine(("start failed: " + $_.Exception.Message))
+  exit 1
+}
 $p.BeginOutputReadLine()
 $p.BeginErrorReadLine()
 $p.WaitForExit() | Out-Null
 $p.WaitForExit() | Out-Null
+if ($null -eq $p.ExitCode) {
+  [Console]::Error.WriteLine("child exited without a code")
+  exit 1
+}
 exit $p.ExitCode
