@@ -21,13 +21,28 @@ fn shim_captures_windows_subsystem_stdout_and_exit_code() {
             .unwrap_or(0)
     ));
     let _ = std::fs::remove_dir_all(&dir);
+    let direct = Command::new(&probe)
+        .arg("check")
+        .arg("node")
+        .arg("香港 01")
+        .env("CA_PROBE_EXIT", "4")
+        .stdin(Stdio::null())
+        .output()
+        .expect("direct probe");
+    let direct_out = String::from_utf8_lossy(&direct.stdout);
+    assert!(
+        direct.status.code() == Some(4) && direct_out.contains("香港 01"),
+        "direct probe failed code={:?} stdout={direct_out:?} stderr={:?} probe={}",
+        direct.status.code(),
+        String::from_utf8_lossy(&direct.stderr),
+        probe.display()
+    );
     clash_assist_lib::cli_win_shim_test::install_at(&dir, &probe.display().to_string(), "")
         .expect("install shim");
     let ps1 = dir.join("clash-assist.ps1");
-    // `Command::new(the.cmd)` makes cmd.exe exit 5 with empty pipes (Rust's
-    // batch launcher). The .cmd only forwards to this script; run that script
-    // the same way the passing quote test does. The .cmd text is checked in
-    // the library unit tests.
+    // The .cmd only forwards to this script. Run the script directly; Rust's
+    // Command-on-.cmd path exits 5 with empty pipes. The .cmd text is checked
+    // in the library unit tests.
     let out = Command::new("powershell.exe")
         .args([
             "-NoProfile",

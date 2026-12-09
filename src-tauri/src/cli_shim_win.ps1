@@ -44,13 +44,16 @@ if ($env:CA_SHIM_QUOTE_ONLY -eq '1') {
 }
 
 $exe = @@EXE@@
+# Windows PowerShell 5.1 (.NET Framework) has no ProcessStartInfo.StandardOutputEncoding.
+# Redirect all three handles: STARTF_USESTDHANDLES requires a valid stdin too, or
+# CreateProcess fails for a Windows-subsystem child.
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = $exe
 $psi.UseShellExecute = $false
+$psi.RedirectStandardInput = $true
 $psi.RedirectStandardOutput = $true
 $psi.RedirectStandardError = $true
-$psi.StandardOutputEncoding = $utf8
-$psi.StandardErrorEncoding = $utf8
+$psi.CreateNoWindow = $true
 $parts = New-Object System.Collections.Generic.List[string]
 [void]$parts.Add('--cli')
 foreach ($a in $args) {
@@ -59,14 +62,6 @@ foreach ($a in $args) {
 $psi.Arguments = ($parts -join ' ')
 $p = New-Object System.Diagnostics.Process
 $p.StartInfo = $psi
-$p.add_OutputDataReceived({
-  param($sender, $e)
-  if ($null -ne $e.Data) { [Console]::Out.WriteLine($e.Data) }
-})
-$p.add_ErrorDataReceived({
-  param($sender, $e)
-  if ($null -ne $e.Data) { [Console]::Error.WriteLine($e.Data) }
-})
 try {
   [void][Console]::CancelKeyPress.Add({
     param($sender, $e)
@@ -74,15 +69,21 @@ try {
   })
 } catch {}
 try {
-  [void]$p.Start()
+  if (-not $p.Start()) {
+    [Console]::Error.WriteLine("start returned false")
+    exit 1
+  }
 } catch {
   [Console]::Error.WriteLine(("start failed: " + $_.Exception.Message))
   exit 1
 }
-$p.BeginOutputReadLine()
-$p.BeginErrorReadLine()
-$p.WaitForExit() | Out-Null
-$p.WaitForExit() | Out-Null
+$p.StandardInput.Close()
+# Read both streams together so a long stderr log cannot block the child.
+$outTask = $p.StandardOutput.ReadToEndAsync()
+$errTask = $p.StandardError.ReadToEndAsync()
+$p.WaitForExit()
+[Console]::Out.Write($outTask.Result)
+[Console]::Error.Write($errTask.Result)
 if ($null -eq $p.ExitCode) {
   [Console]::Error.WriteLine("child exited without a code")
   exit 1
