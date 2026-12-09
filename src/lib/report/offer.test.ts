@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PROBE_BATCH_INCOMPLETE } from "../runner/delayBatch";
 import { shouldOfferErrorReport } from "./offer";
 
 const FLCLASH_OPEN =
@@ -91,6 +92,7 @@ describe("shouldOfferErrorReport", () => {
       expect(shouldOfferErrorReport({ surface, message: "已中断：收到中断信号，已停止检测。" })).toBe(false);
       expect(shouldOfferErrorReport({ surface, message: "检测被中断，结果不完整" })).toBe(false);
       expect(shouldOfferErrorReport({ surface, message: FLCLASH_OPEN })).toBe(false);
+      expect(shouldOfferErrorReport({ surface, message: PROBE_BATCH_INCOMPLETE })).toBe(false);
     }
   });
 

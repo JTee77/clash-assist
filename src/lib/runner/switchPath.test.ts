@@ -2,16 +2,28 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionState, ProxyNode } from "../mihomo";
 import type { RunnerHooks } from "./types";
 
-const h = vi.hoisted(() => ({
-  runNodeDiagnostics: vi.fn(),
-  resolveSelectorSnapshot: vi.fn(),
-  findSelectorGroup: vi.fn(),
-  switchProxy: vi.fn(),
-  restoreProxy: vi.fn(),
-  probeDelay: vi.fn(),
-  confirmTrafficLeaf: vi.fn(),
-  refreshClashMode: vi.fn(),
-}));
+const h = vi.hoisted(() => {
+  const probeDelay = vi.fn();
+  const probeDelayDetail = vi.fn(async (...args: unknown[]) => {
+    const value = await probeDelay(...args);
+    if (value && typeof value === "object" && "failure" in value) return value;
+    if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+      return { delay: value, failure: null };
+    }
+    return { delay: null, failure: "node" };
+  });
+  return {
+    runNodeDiagnostics: vi.fn(),
+    resolveSelectorSnapshot: vi.fn(),
+    findSelectorGroup: vi.fn(),
+    switchProxy: vi.fn(),
+    restoreProxy: vi.fn(),
+    probeDelay,
+    probeDelayDetail,
+    confirmTrafficLeaf: vi.fn(),
+    refreshClashMode: vi.fn(),
+  };
+});
 
 vi.mock("../egress", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../egress")>()),
@@ -25,6 +37,7 @@ vi.mock("../mihomo", async (importOriginal) => ({
   switchProxy: h.switchProxy,
   restoreProxy: h.restoreProxy,
   probeDelay: h.probeDelay,
+  probeDelayDetail: h.probeDelayDetail,
   confirmTrafficLeaf: h.confirmTrafficLeaf,
   refreshClashMode: h.refreshClashMode,
 }));

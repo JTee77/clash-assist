@@ -19,6 +19,7 @@ import {
   acceptIdleInUseRead,
   cacheScopeFor,
   formatCachedTime,
+  formatHistoricalRecordTime,
   loadCachedResults,
   mergeScoreList,
   runEnv,
@@ -90,6 +91,8 @@ export function useRunnerController({
   /** 从本地缓存恢复的上次检测时间（本轮尚未跑新检测时显示） */
   const [cachedNodesAt, setCachedNodesAt] = useState<string | null>(null);
   const [cachedEnvAt, setCachedEnvAt] = useState<string | null>(null);
+  /** 整批延迟探测失败的历史记录时间。不把节点画成不可用。 */
+  const [historicalBatchAt, setHistoricalBatchAt] = useState<string | null>(null);
   const [allConfirmOpen, setAllConfirmOpen] = useState(false);
   const [switchHint, setSwitchHint] = useState<string | null>(null);
   const [restoreError, setRestoreError] = useState<string | null>(null);
@@ -124,6 +127,7 @@ export function useRunnerController({
     setEnvCheckOk(false);
     setCachedNodesAt(null);
     setCachedEnvAt(null);
+    setHistoricalBatchAt(null);
   }, [cacheScope]);
 
   // 获取到节点列表后，若本轮尚未跑过实时检测，自动回填最近一次缓存结果
@@ -134,14 +138,17 @@ export function useRunnerController({
       nodes.map((n) => n.name),
     );
     if (!cached) return;
-    if (
-      !running &&
-      !nodeTestOk &&
-      nodeScores.length === 0 &&
-      cached.scores.length > 0
-    ) {
+    const idle = !running && !nodeTestOk && nodeScores.length === 0;
+    if (!idle) return;
+    if (cached.scores.length > 0) {
       setNodeScores(cached.scores);
       setCachedNodesAt(cached.scoresUpdatedAt);
+      setHistoricalBatchAt(null);
+      return;
+    }
+    // 整批延迟探测失败只留历史记录的时间，节点保持未测。
+    if (cached.discardedDelayBatchAt) {
+      setHistoricalBatchAt(cached.discardedDelayBatchAt);
     }
     // B方案：环境泄漏检查每次新打开软件保持折叠状态，不自动展开旧卡片，避免误导为当前实时环境
   }, [
@@ -274,6 +281,7 @@ export function useRunnerController({
     onUpsertNodeCard: upsertNodeCard,
     onUpsertScore: (score) => {
       setCachedNodesAt(null);
+      setHistoricalBatchAt(null);
       saveCachedScores(cacheScope, [score]);
       setNodeScores((prev) => {
         const next = prev.filter((x) => x.nodeName !== score.nodeName);
@@ -284,6 +292,7 @@ export function useRunnerController({
     onScores: (list) => {
       if (list.length > 0) {
         setCachedNodesAt(null);
+        setHistoricalBatchAt(null);
         saveCachedScores(cacheScope, list);
       }
       setNodeScores((prev) => mergeScoreList(prev, list, resetSubset));
@@ -309,6 +318,7 @@ export function useRunnerController({
     abortAllRef.current = false;
     setNodeTestOk(false);
     setCachedNodesAt(null);
+    setHistoricalBatchAt(null);
     beginOwnedSwitch();
     setRunning(true);
     try {
@@ -378,6 +388,7 @@ export function useRunnerController({
     setMode("current");
     setNodeTestOk(false);
     setCachedNodesAt(null);
+    setHistoricalBatchAt(null);
     setRestoreError(null);
     beginOwnedSwitch();
     setRunning(true);
@@ -431,6 +442,7 @@ export function useRunnerController({
 
   const cachedEnvTimeText = formatCachedTime(cachedEnvAt);
   const cachedNodesTimeText = formatCachedTime(cachedNodesAt);
+  const historicalBatchTimeText = formatHistoricalRecordTime(historicalBatchAt);
 
   return {
     cacheScope,
@@ -456,6 +468,7 @@ export function useRunnerController({
     barPct,
     cachedEnvTimeText,
     cachedNodesTimeText,
+    historicalBatchTimeText,
     refreshAndGate,
     runEnvCheck,
     openConfirmAll,

@@ -7,17 +7,29 @@ import type { ConnectionState, ProxyNode } from "../mihomo";
 import type { CheckAllData, CheckNodeData } from "./dispatch";
 import pkg from "../../../package.json";
 
-const h = vi.hoisted(() => ({
-  runNodeDiagnostics: vi.fn(),
-  runLightGate: vi.fn(),
-  discoverAndProbe: vi.fn(),
-  getProxies: vi.fn(),
-  resolveSelectorSnapshot: vi.fn(),
-  findSelectorGroup: vi.fn(),
-  switchProxy: vi.fn(),
-  restoreProxy: vi.fn(),
-  probeDelay: vi.fn(),
-}));
+const h = vi.hoisted(() => {
+  const probeDelay = vi.fn();
+  const probeDelayDetail = vi.fn(async (...args: unknown[]) => {
+    const value = await probeDelay(...args);
+    if (value && typeof value === "object" && "failure" in value) return value;
+    if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+      return { delay: value, failure: null };
+    }
+    return { delay: null, failure: "node" };
+  });
+  return {
+    runNodeDiagnostics: vi.fn(),
+    runLightGate: vi.fn(),
+    discoverAndProbe: vi.fn(),
+    getProxies: vi.fn(),
+    resolveSelectorSnapshot: vi.fn(),
+    findSelectorGroup: vi.fn(),
+    switchProxy: vi.fn(),
+    restoreProxy: vi.fn(),
+    probeDelay,
+    probeDelayDetail,
+  };
+});
 
 vi.mock("../egress", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../egress")>()),
@@ -36,6 +48,7 @@ vi.mock("../mihomo", async (importOriginal) => ({
   switchProxy: h.switchProxy,
   restoreProxy: h.restoreProxy,
   probeDelay: h.probeDelay,
+  probeDelayDetail: h.probeDelayDetail,
 }));
 
 const { dispatchCli, CLI_ABORT_MESSAGE } = await import("./dispatch");
