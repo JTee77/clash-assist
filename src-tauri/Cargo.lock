@@ -358,7 +358,7 @@ dependencies = [
 
 [[package]]
 name = "clash-assist"
-version = "0.3.7"
+version = "0.3.8"
 dependencies = [
  "dirs",
  "futures-util",
