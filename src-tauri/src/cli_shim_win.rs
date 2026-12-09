@@ -493,22 +493,6 @@ mod tests {
     }
 
     #[cfg(windows)]
-    fn probe_exe() -> PathBuf {
-        let exe = std::env::current_exe().expect("current_exe");
-        let p = exe
-            .parent()
-            .and_then(|d| d.parent())
-            .expect("target profile dir")
-            .join("cli_stdio_probe.exe");
-        assert!(
-            crate::safe_fs::is_file(&p),
-            "missing test probe {}",
-            p.display()
-        );
-        p
-    }
-
-    #[cfg(windows)]
     #[test]
     fn powershell_quoter_matches_rust() {
         let d = tmpdir("quote");
@@ -540,37 +524,6 @@ mod tests {
         for (line, case) in lines.iter().zip(cases) {
             assert_eq!(*line, quote_win_arg(case));
         }
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn shim_captures_windows_subsystem_stdout_and_exit_code() {
-        let d = tmpdir("e2e");
-        let probe = probe_exe();
-        install_at(&d, &probe.display().to_string(), "").unwrap();
-        let cmd = d.join(SHIM_CMD);
-        let out = std::process::Command::new(&cmd)
-            .arg("check")
-            .arg("node")
-            .arg("香港 01")
-            .env("CA_PROBE_EXIT", "4")
-            .stdin(std::process::Stdio::null())
-            .output()
-            .expect("cmd shim");
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(
-            stdout.contains("[\"--cli\",\"check\",\"node\",\"香港 01\"]")
-                || stdout.contains("[\"--cli\", \"check\", \"node\", \"香港 01\"]"),
-            "stdout={stdout:?} stderr={stderr:?} code={:?}",
-            out.status.code()
-        );
-        assert!(
-            stderr.contains("probe-stderr"),
-            "stderr={stderr:?} stdout={stdout:?}"
-        );
-        assert_eq!(out.status.code(), Some(4), "stderr={stderr:?}");
         let _ = std::fs::remove_dir_all(&d);
     }
 }

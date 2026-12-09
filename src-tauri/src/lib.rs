@@ -9,6 +9,14 @@ mod cli_console;
 #[cfg(not(windows))]
 mod cli_shim;
 mod cli_shim_win;
+
+/// 集成测试定位 Windows shim。`cargo test --lib` 不会把 `src/bin` 写到
+/// `target/debug/<name>.exe`，所以 stdout 探测放在 `tests/`，由 Cargo 提供二进制路径。
+/// 不是产品命令。
+#[doc(hidden)]
+pub mod cli_win_shim_test {
+    pub use crate::cli_shim_win::{install_at, SHIM_CMD};
+}
 mod dns;
 mod dns_query;
 #[cfg(windows)]

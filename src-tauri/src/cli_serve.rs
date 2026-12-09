@@ -107,24 +107,37 @@ fn token_eq(given: &str, expected: &str) -> bool {
     crate::update_check::ct_eq(&a, &b)
 }
 
-/// 生成 URL-safe 随机 token（/dev/urandom，48 hex 字符）。
+/// 生成 URL-safe 随机 token（48 hex 字符）。
+/// Unix 仍读 `/dev/urandom`（与 Mac CLI 相同）。Windows 没有该路径，用 `getrandom`
+/// （与更新目录的随机名同一调用），不经 `File::open`（S-R1 禁止按路径打开）。
 pub fn generate_token() -> Result<String, String> {
     let mut buf = [0u8; 24];
     fill_random(&mut buf)?;
     Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
 }
 
+#[cfg(unix)]
 fn fill_random(buf: &mut [u8]) -> Result<(), String> {
     use std::fs::File;
     use std::io::Read as _;
     #[allow(
         clippy::disallowed_methods,
-        reason = "仅 Unix，不在 S-R1 的 Windows 风险面"
+        reason = "仅 Unix（cfg(unix)），不在 S-R1 的 Windows 风险面"
     )]
     let mut f = File::open("/dev/urandom").map_err(|e| format!("打开 /dev/urandom 失败：{e}"))?;
     f.read_exact(buf)
         .map_err(|e| format!("读取 /dev/urandom 失败：{e}"))?;
     Ok(())
+}
+
+#[cfg(windows)]
+fn fill_random(buf: &mut [u8]) -> Result<(), String> {
+    getrandom::fill(buf).map_err(|e| format!("读取系统随机数失败：{e}"))
+}
+
+#[cfg(not(any(unix, windows)))]
+fn fill_random(_buf: &mut [u8]) -> Result<(), String> {
+    Err("没有可用的随机数源".into())
 }
 
 /// 绑定 127.0.0.1:port；port=0 时由内核分配临时端口。
