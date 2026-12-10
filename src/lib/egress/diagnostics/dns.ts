@@ -144,7 +144,6 @@ export async function checkDnsResolvers(
     dns.error ? `note: ${dns.error}` : "",
     dns.rawHint && !isWinAdapterHint ? `raw_hint:\n${dns.rawHint}` : "",
     heuristicLine,
-    "whoami 反映「查询实际从哪出去」，比读配置更接近真相；ECS 若暴露你的 /24 仍属信息泄露。",
   ].filter(Boolean);
 
   return {

@@ -103,7 +103,6 @@ export const EN_RULES: [string, string][] = [
   ["实测：DNS 出口 IP={0} · 递归解析器 ns={1}（via {2}）", "Measured: DNS exit IP={0} · recursive resolver ns={1} (via {2})"],
   ["代理出口 IP={0}", "Proxy exit IP={0}"],
   ["配置解析器：{0}（source {1}）", "Configured resolvers: {0} (source {1})"],
-  ["whoami 反映「查询实际从哪出去」，比读配置更接近真相；ECS 若暴露你的 /24 仍属信息泄露。", "whoami shows where queries actually exit, closer to the truth than reading config; an ECS exposing your /24 is still an info leak."],
 
   // ── 出口 IP ──
   ["疑似机房(DCH)", "Likely datacenter (DCH)"],
@@ -255,9 +254,7 @@ export const EN_RULES: [string, string][] = [
   ["未解析到 country-code（页仍可达）。", "country-code not parsed (page still reachable)."],
   ["测了什么：youtube.com/premium 文案与粗国家码。", "Tested: youtube.com/premium text and rough country code."],
   ["测了什么：apps.apple.com 是否可达。", "Tested: whether apps.apple.com is reachable."],
-  ["页面国家路径不是节点商店区，结果不写区码。", "The page's country path isn't the store region, so no region code is shown."],
   ["测了什么：play.google.com 是否可达。", "Tested: whether play.google.com is reachable."],
-  ["页面地区参数不是节点商店区，结果不写区码。", "The page's region parameter isn't the store region, so no region code is shown."],
   ["未解析到 region / loc。", "region / loc not parsed."],
   ["测了什么：cdn-cgi/trace（必要时首页 GET）——连通/可见启发式。", "Tested: cdn-cgi/trace (homepage GET if needed) — reachability/visibility heuristic."],
   ["可见（{0}）", "Visible ({0})"],

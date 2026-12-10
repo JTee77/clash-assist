@@ -321,7 +321,6 @@ async function probeAppleStoreLine(
       process: [
         `${url} → HTTP ${r.status} · ${ms}ms · body≈${body.length}B`,
         "测了什么：apps.apple.com 是否可达。",
-        "页面国家路径不是节点商店区，结果不写区码。",
       ].join("\n"),
       exitIp,
     };
@@ -389,7 +388,6 @@ async function probeGooglePlayLine(
       process: [
         `${url} → HTTP ${r.status} · ${ms}ms · body≈${body.length}B`,
         "测了什么：play.google.com 是否可达。",
-        "页面地区参数不是节点商店区，结果不写区码。",
       ].join("\n"),
     };
   }
