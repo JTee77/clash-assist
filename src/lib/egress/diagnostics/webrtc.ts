@@ -39,7 +39,7 @@ export async function checkWebRtcLeak(
       level: v.level,
       conclusion: v.conclusion,
       process:
-        "嵌入式 WebView 可能禁用 WebRTC。这不等于「无泄漏」，只是本环境测不了。\n测了什么：无（API 缺失）。\n没测：完整 BrowserLeaks / 系统级 WebRTC 策略。",
+        "嵌入式 WebView 可能禁用 WebRTC，本环境测不了。\n测了什么：无（API 缺失）。",
       suggestion: v.suggestion,
     };
   }
@@ -155,8 +155,6 @@ export async function checkWebRtcLeak(
     `代理出口 IP：${proxyExitIps.join(", ") || "无（先做环境检查/出口 IP 才能精确比对）"}`,
     failMsg ? `收集报错：${failMsg}` : "",
     "测了什么：浏览器 RTCPeerConnection + Google STUN，约 2.8s 收集，公网候选与代理出口比对。",
-    "没测：完整泄漏矩阵、mdns 隐藏策略细节、非 WebView 进程。",
-    "边界：有候选≠一定泄漏到目标站点；无候选≠一定安全。",
   ].filter(Boolean);
 
   return {

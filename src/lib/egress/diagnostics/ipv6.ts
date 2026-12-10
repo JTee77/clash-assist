@@ -106,7 +106,6 @@ export async function checkIpv6Leak(
     `IPv4 直连 ${directV4 ?? "无"} · 代理 ${proxiedV4 ?? (expectProxy ? "无" : "未测")}`,
     `IPv6 直连 ${directV6 ?? "无"} · 代理 ${proxiedV6 ?? (expectProxy ? "无" : "未测")}`,
     ...verdict.rationale,
-    "边界：短超时；部分节点无 IPv6；探测走 mixed-port 与直连分别采样。不能证明内核全部 IPv6 路径。",
   ];
 
   return {

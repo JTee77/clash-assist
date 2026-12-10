@@ -69,7 +69,6 @@ export async function sampleLatency(
         `目标: ${url}`,
         ...attemptLines,
         `采用成功值中位数 ${ms} ms。`,
-        "边界：同 URL 连续抽样，不是面板延迟。",
       ].join("\n"),
       suggestion: undefined,
       metrics: { latencyMs: ms },
@@ -221,7 +220,6 @@ async function sampleBandwidthOnce(
       (upMbps != null ? ` · ${fmtMbps(upMbps)} Mbps` : "") +
       (upErr ? ` · ${upErr}` : ""),
     `路径：${portNote}；超时 ${timeoutMs} ms${light ? "（轻量抽样）" : ""}。`,
-    "说明：抽样带宽 ≠ 全网测速 / 不等于节点面板延迟。",
     `端点：Cloudflare Speed（__down ${kib(downBytes)} / __up ${kib(upBytes)}）。请求 Accept-Encoding: identity，按字节流计数（避免经代理 gzip 解码失败）。未用 httpbin。`,
   ].join("\n");
 

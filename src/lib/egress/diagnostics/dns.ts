@@ -100,10 +100,10 @@ export async function checkDnsResolvers(
   const mismatch =
     exitCc && loc && exitCc !== loc.toUpperCase() && loc.toUpperCase() !== "XX";
   const heuristicLine = mismatch
-    ? `启发式粗看（非泄漏鉴定）：出口 ${exitCc} 与 Cloudflare loc=${loc} 不太一致`
+    ? `启发式粗看：出口 ${exitCc} 与 Cloudflare loc=${loc} 不太一致`
     : loc
-      ? `启发式粗看（非泄漏鉴定）：出口 ${exitCc ?? "?"}，Cloudflare loc=${loc} · colo=${colo ?? "--"}`
-      : "启发式粗看（非泄漏鉴定）：Cloudflare loc 未取到（无代理口或境外不可达），仅供参考";
+      ? `启发式粗看：出口 ${exitCc ?? "?"}，Cloudflare loc=${loc} · colo=${colo ?? "--"}`
+      : "启发式粗看：Cloudflare loc 未取到（无代理口或境外不可达），仅供参考";
   let attributionLine: string | null = null;
 
   const exitIp = exit.ip ?? null;
@@ -144,7 +144,7 @@ export async function checkDnsResolvers(
     dns.error ? `note: ${dns.error}` : "",
     dns.rawHint && !isWinAdapterHint ? `raw_hint:\n${dns.rawHint}` : "",
     heuristicLine,
-    "边界：whoami 反映「查询实际从哪出去」，比读配置更接近真相；ECS 若暴露你的 /24 仍属信息泄露。不是 BrowserLeaks 级全量证明。",
+    "whoami 反映「查询实际从哪出去」，比读配置更接近真相；ECS 若暴露你的 /24 仍属信息泄露。",
   ].filter(Boolean);
 
   return {

@@ -224,7 +224,7 @@ export function annotateExitIpCard(
   if (mismatch) {
     lines.push(
       "",
-      `注册地 ${mismatch.registered} 与使用地 ${mismatch.used} 不一致。这只是地点对照，不代表出口类型。`,
+      `注册地 ${mismatch.registered} 与使用地 ${mismatch.used} 不一致。`,
     );
   }
   return {

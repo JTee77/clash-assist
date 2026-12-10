@@ -156,8 +156,6 @@ export async function checkSplitRouting(
     ...(expectProxy ? foreignViaMixed.map((p) => `境外·代理 ${fmt(p)}`) : []),
     ...cnDirect.map((p) => `国内·直连 ${fmt(p)}`),
     "测了什么：少量国内/境外域名 HTTPS 抽样 + 可选 /rules 计数。",
-    "没测：完整规则表逐条匹配、GEOIP 数据库正确性、UDP/QUIC、所有订阅域名。",
-    "边界：这是「分流检查」不是完整规则审计；结果随节点与规则集变化。",
   ]
     .filter(Boolean)
     .join("\n");
@@ -279,8 +277,6 @@ export async function checkBareEgress(
       (p) => `直连 ${p.label} → ${p.ok ? "OK" : "失败"} HTTP ${p.status || "超时"} · ${p.ms}ms · ${p.path}`,
     ),
     "测了什么：同一境外 HTTPS 探测点，分别走 mixed-port 与 Rust 真直连（不走系统代理）。",
-    "没测：TUN 是否真正接管、系统代理开关、各 App 是否各自走代理、防火墙状态。",
-    "边界：本应用无法单独从进程内完整获知 Clash TUN 内核状态；「未走代理直连」仅为抽样告警。",
   ];
 
   if (!expectProxy) {
