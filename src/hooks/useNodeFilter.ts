@@ -5,9 +5,10 @@ import {
   type ProxyNode,
 } from "../lib/mihomo";
 import { starRank, type NodeScoreResult } from "../lib/score";
-
-/** 宽屏筛选栏最多直接平铺几个地区胶囊；超出部分收进紧凑「更多地区」下拉，确保单行不折行。 */
-export const MAX_INLINE_REGIONS = 6;
+import {
+  moreRegionSelectValue,
+  splitInlineRegions,
+} from "./regionBarFit";
 
 /** 瀑布流列数：单卡固定 298px + 9px 列距，1–8 列封顶。
  * 余量 ≈ main 左右 padding + tray 左右 pad。
@@ -84,11 +85,17 @@ export function useNodeFilter({
   currentProxy,
   nodeScores,
   cacheScope,
+  inlineRegionCount,
 }: {
   nodes: ProxyNode[];
   currentProxy: string | null;
   nodeScores: NodeScoreResult[];
   cacheScope: string | null;
+  /**
+   * 当前宽度下直接平铺的地区数（不含「全部」）。
+   * null 表示还没量过筛选条，先全部平铺，绘制前再按宽度收起。
+   */
+  inlineRegionCount: number | null;
 }) {
   const [regionFilter, setRegionFilter] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -149,30 +156,16 @@ export function useNodeFilter({
     [orderedNodes, isFiltered, regionFilter, searchQuery],
   );
 
-  const inlineRegions = useMemo(
-    () =>
-      regionGroups.length <= MAX_INLINE_REGIONS
-        ? regionGroups
-        : regionGroups.slice(0, MAX_INLINE_REGIONS - 1),
-    [regionGroups],
+  const inlineLimit =
+    inlineRegionCount == null || !Number.isFinite(inlineRegionCount)
+      ? regionGroups.length
+      : inlineRegionCount;
+  const { inlineRegions, overflowRegions, overflowNodeCount } = useMemo(
+    () => splitInlineRegions(regionGroups, inlineLimit),
+    [regionGroups, inlineLimit],
   );
-  const overflowRegions = useMemo(
-    () =>
-      regionGroups.length <= MAX_INLINE_REGIONS
-        ? []
-        : regionGroups.slice(MAX_INLINE_REGIONS - 1),
-    [regionGroups],
-  );
-  const overflowNodeCount = useMemo(
-    () => overflowRegions.reduce((sum, [, list]) => sum + list.length, 0),
-    [overflowRegions],
-  );
-  const overflowActive = useMemo(
-    () =>
-      regionFilter !== null &&
-      overflowRegions.some(([reg]) => reg === regionFilter),
-    [regionFilter, overflowRegions],
-  );
+  const moreRegionValue = moreRegionSelectValue(regionFilter, overflowRegions);
+  const overflowActive = moreRegionValue !== "";
 
   const nodeColumns: ProxyNode[][] = useMemo(() => {
     const cols: ProxyNode[][] = Array.from({ length: colCount }, () => []);
@@ -231,6 +224,7 @@ export function useNodeFilter({
     overflowRegions,
     overflowNodeCount,
     overflowActive,
+    moreRegionValue,
     nodeColumns,
   };
 }

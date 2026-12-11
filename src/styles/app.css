@@ -1090,8 +1090,13 @@ select {
   flex: none;
 }
 
-/* ── 0.2.2：节点筛选栏（宽屏：地区胶囊 + 搜索框单行；窄屏：地区下拉 + 搜索框单行） ── */
+/* ── 节点筛选栏。宽屏：地区胶囊按行宽平铺 + 搜索框单行；
+   放不下的地区从末尾收进「更多地区」。极窄（≤720px）整行换成「全部地区」下拉。 ── */
 .node-filter-bar {
+  --nf-pill-gap: 6px;
+  --nf-search-w: 184px;
+  /* 胶囊行和搜索框之间至少留出的空隙。JS 按这个值收胶囊。 */
+  --nf-search-clearance: 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1105,16 +1110,20 @@ select {
 .nf-pills {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--nf-pill-gap);
   flex-wrap: nowrap;
   min-width: 0;
   flex: 0 1 auto;
+  max-width: calc(100% - var(--nf-search-w) - var(--nf-search-clearance));
+  overflow-x: clip;
 }
 .nf-pill {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
   height: 28px;
+  margin: 0;
   padding: 0 9px;
   border-radius: 7px;
   border: 1px solid var(--border);
@@ -1148,6 +1157,7 @@ select {
 }
 .nf-more-select,
 .nf-region-select {
+  flex-shrink: 0;
   height: 28px;
   margin: 0;
   padding: 0 24px 0 9px;
@@ -1192,8 +1202,8 @@ select {
   display: inline-flex;
   align-items: center;
   height: 28px;
-  width: 184px;
-  flex: 0 1 184px;
+  width: var(--nf-search-w);
+  flex: 0 1 var(--nf-search-w);
   min-width: 132px;
   margin-left: auto;
   box-sizing: border-box;
@@ -1257,9 +1267,9 @@ select {
     display: inline-block;
   }
   .nf-search-wrap {
-    flex: 0 1 184px;
-    width: 184px;
-    max-width: 184px;
+    flex: 0 1 var(--nf-search-w);
+    width: var(--nf-search-w);
+    max-width: var(--nf-search-w);
     min-width: 110px;
   }
 }
@@ -1271,8 +1281,35 @@ select {
   .nf-search-wrap {
     margin-left: auto;
     flex: 1 1 110px;
-    max-width: 184px;
+    max-width: var(--nf-search-w);
   }
+}
+/* 量胶囊自然宽度用。挂到 body，避开筛选条的容器查询和 overflow 裁切。 */
+.nf-measure {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+.nf-measure-row {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  width: max-content;
+  gap: var(--nf-pill-gap, 6px);
+}
+.nf-measure-row > * {
+  flex: none;
 }
 .node-empty {
   display: flex;

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { CheckCardView } from "../components/CheckCardView";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { LanguageToggle } from "../components/LanguageToggle";
@@ -20,6 +21,7 @@ import {
 import { assembleInput, distinctMessages, reportHostInfo, shouldOfferErrorReport } from "../lib/report";
 import { ENV_RUNNER_FAILURE } from "../lib/runner";
 import { useNodeFilter } from "../hooks/useNodeFilter";
+import { useRegionBarFit, type RegionBarFit } from "../hooks/regionBarFit";
 import {
   splitProgressDisplay,
   useRunnerController,
@@ -95,6 +97,8 @@ export function HomePage({
     onInUseLeaf,
   });
 
+  const [regionBarFit, setRegionBarFit] = useState<RegionBarFit | null>(null);
+
   const {
     regionFilter,
     setRegionFilter,
@@ -115,13 +119,55 @@ export function HomePage({
     overflowRegions,
     overflowNodeCount,
     overflowActive,
+    moreRegionValue,
     nodeColumns,
   } = useNodeFilter({
     nodes,
     currentProxy: connection.currentProxy,
     nodeScores,
     cacheScope,
+    inlineRegionCount: regionBarFit?.inlineCount ?? null,
   });
+
+  const regionMeasureKey = [
+    t("home.filterAll"),
+    t("home.filterMoreRegions", { n: orderedNodes.length }),
+    regionFilter ?? "",
+    regionGroups
+      .map(([reg, list]) => `${td(shortRegionName(reg))}\t${list.length}`)
+      .join("\n"),
+  ].join("\0");
+
+  const { barRef, allChipRef, moreProbeRef, regionChipRef } = useRegionBarFit({
+    measureKey: regionMeasureKey,
+    regionIds: regionGroups.map(([reg]) => reg),
+    moreLabelFor: (inlineCount) => {
+      const overflow = regionGroups.slice(inlineCount);
+      const selected =
+        regionFilter == null
+          ? undefined
+          : overflow.find(([reg]) => reg === regionFilter);
+      if (selected) {
+        const [reg, list] = selected;
+        return {
+          text: `${td(shortRegionName(reg))} (${list.length})`,
+          active: true,
+        };
+      }
+      const n = overflow.reduce((sum, [, list]) => sum + list.length, 0);
+      return { text: t("home.filterMoreRegions", { n }), active: false };
+    },
+    onFit: setRegionBarFit,
+  });
+
+  const moreSelectStyle =
+    regionBarFit != null && regionBarFit.moreSelectWidth > 0
+      ? {
+          width: regionBarFit.moreSelectWidth,
+          minWidth: regionBarFit.moreSelectWidth,
+          maxWidth: regionBarFit.moreSelectWidth,
+        }
+      : undefined;
 
   const onSelectClient = (raw: string) => {
     const picked = CLIENT_OPTIONS.find((o) => o.id === raw);
@@ -494,6 +540,7 @@ export function HomePage({
 
             <div
               className="node-filter-bar"
+              ref={barRef}
               role="region"
               aria-label={t("home.filterRegionAria")}
             >
@@ -523,8 +570,9 @@ export function HomePage({
                 {overflowRegions.length > 0 ? (
                   <select
                     className={`nf-more-select${overflowActive ? " active" : ""}`}
+                    style={moreSelectStyle}
                     aria-label={t("home.filterRegionAria")}
-                    value={overflowActive ? (regionFilter ?? "") : ""}
+                    value={moreRegionValue}
                     onChange={(e) => setRegionFilter(e.target.value || null)}
                   >
                     <option value="">
@@ -591,6 +639,44 @@ export function HomePage({
                 ) : null}
               </div>
             </div>
+            {typeof document !== "undefined"
+              ? createPortal(
+                  <div className="nf-measure" aria-hidden="true" inert>
+                    <div className="nf-measure-row">
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        ref={allChipRef}
+                        className="nf-pill"
+                      >
+                        <span>{t("home.filterAll")}</span>
+                        <span className="nf-count">{orderedNodes.length}</span>
+                      </button>
+                      {regionGroups.map(([reg, list]) => (
+                        <button
+                          key={reg}
+                          type="button"
+                          tabIndex={-1}
+                          ref={regionChipRef(reg)}
+                          className="nf-pill"
+                        >
+                          <span>{td(shortRegionName(reg))}</span>
+                          <span className="nf-count">{list.length}</span>
+                        </button>
+                      ))}
+                      <select
+                        ref={moreProbeRef}
+                        className="nf-more-select"
+                        tabIndex={-1}
+                        defaultValue=""
+                      >
+                        <option value="" />
+                      </select>
+                    </div>
+                  </div>,
+                  document.body,
+                )
+              : null}
 
             {filteredNodes.length > 0 ? (
               <div className="node-flow">
