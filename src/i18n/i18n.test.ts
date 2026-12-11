@@ -93,9 +93,9 @@ describe("dynamic English", () => {
   ])("%s", (zh, want) => expect(toEnglish(zh)).toBe(want));
 
   it("translates multi-line process text line by line", () => {
-    const zh = "第 1 次：120 ms（HTTP 204）\n第 2 次：失败（HTTP 超时 · 3000 ms）\n边界：同 URL 连续抽样，不是面板延迟。";
+    const zh = "第 1 次：120 ms（HTTP 204）\n第 2 次：失败（HTTP 超时 · 3000 ms）\n采用成功值中位数 120 ms。";
     expect(toEnglish(zh)).toBe(
-      "Run 1: 120 ms (HTTP 204)\nRun 2: failed (HTTP timeout · 3000 ms)\nScope: consecutive samples of one URL, not the client panel's latency.",
+      "Run 1: 120 ms (HTTP 204)\nRun 2: failed (HTTP timeout · 3000 ms)\nMedian of successful runs: 120 ms.",
     );
   });
 

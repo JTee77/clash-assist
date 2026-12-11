@@ -74,11 +74,17 @@ const wr = (over: Partial<WebRtcSignal>): WebRtcSignal => ({
 
 describe("classifyWebRtc", () => {
   it("无 RTCPeerConnection → unknown", () => {
-    expect(classifyWebRtc(wr({ apiAvailable: false })).level).toBe("unknown");
+    const r = classifyWebRtc(wr({ apiAvailable: false }));
+    expect(r.level).toBe("unknown");
+    expect(r.conclusion).toBe("当前 WebView 无 RTCPeerConnection，无法收集 ICE 候选。");
+    expect(r.conclusion).not.toContain("无泄漏");
   });
 
-  it("收集抛错 → warn（失败≠无泄漏）", () => {
-    expect(classifyWebRtc(wr({ gatherFailed: true })).level).toBe("warn");
+  it("收集抛错 → warn", () => {
+    const r = classifyWebRtc(wr({ gatherFailed: true }));
+    expect(r.level).toBe("warn");
+    expect(r.conclusion).toBe("本次未能收集 WebRTC 候选（可能被策略拦截）。");
+    expect(r.conclusion).not.toContain("无泄漏");
   });
 
   it("候选为空 → unknown", () => {

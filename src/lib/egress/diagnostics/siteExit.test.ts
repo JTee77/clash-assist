@@ -247,7 +247,7 @@ describe("紧凑格子与详情", () => {
         usageCountry: "JP",
       });
       expect(exit.conclusion, row.name).toContain(
-        "注册地 US 与使用地 JP 不一致。这只是地点对照，不代表出口类型。",
+        "注册地 US 与使用地 JP 不一致。",
       );
       expect(typed.conclusion, row.name).not.toContain("注册地");
       expect(typed.conclusion, row.name).not.toMatch(/不一|双栈/);
@@ -481,7 +481,8 @@ describe("节点深测把站点出口和双栈写回出口 IP 格", () => {
     expect(formatCardBrief(exit!)).not.toContain("198.51.100.9");
     expect(exit?.conclusion).toContain("ChatGPT：198.51.100.9");
     expect(exit?.conclusion).toContain("IPv6：2001:db8::9");
-    expect(exit?.conclusion).toContain("注册地 US 与使用地 CA 不一致。这只是地点对照，不代表出口类型。");
+    expect(exit?.conclusion).toContain("注册地 US 与使用地 CA 不一致。");
+    expect(exit?.conclusion).not.toContain("不代表出口类型");
     expect(formatCardBrief(typed!)).toBe("");
     expect(compactDotClass(typed!.level, formatCardBrief(typed!))).toBe("none");
     expect(typed?.conclusion).toContain("出口类型：现有信息不足以判断");

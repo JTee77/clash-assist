@@ -49,7 +49,7 @@ async function probeNetflixLine(
       name: "Netflix",
       level: "unknown",
       conclusion: "超时未响应",
-      process: `${url} → 超时/无响应（${ms}ms）。短超时抽样检查；失败≠节点一定不可用。`,
+      process: `${url} → 超时/无响应（${ms}ms）。短超时抽样检查。`,
     };
   }
 
@@ -62,7 +62,7 @@ async function probeNetflixLine(
       name: "Netflix",
       level: "fail",
       conclusion: "不可用（地区限制）",
-      process: `${url} → HTTP ${r.status} · ${ms}ms\n信号：NSEZ-403 / 403 / 地区拦截文案。\n边界：本次检查不等于会员权益/片库/画质。`,
+      process: `${url} → HTTP ${r.status} · ${ms}ms\n信号：NSEZ-403 / 403 / 地区拦截文案。`,
     };
   }
 
@@ -79,7 +79,7 @@ async function probeNetflixLine(
       name: "Netflix",
       level: "warn",
       conclusion: "可用，片库信号偏弱",
-      process: `${url} → HTTP ${r.status} · ${ms}ms · body≈${body.length}B\n信号：Oh no! / page-404 / 404。\n边界：本次检查不等于完整片库解锁。`,
+      process: `${url} → HTTP ${r.status} · ${ms}ms · body≈${body.length}B\n信号：Oh no! / page-404 / 404。`,
     };
   }
 
@@ -94,7 +94,6 @@ async function probeNetflixLine(
           ? `地区线索：${region}`
           : "地区线索未解析（跟随重定向后仅看状态/正文）。",
         "测了什么：title/80018499 经 mixed-port（跟随重定向后看状态与正文线索）。",
-        "没测：完整片库、账号登录、4K/HDR、CDN 线路质量。",
       ].join("\n"),
     };
   }
@@ -129,7 +128,7 @@ async function probeDisneyLine(
       name: "Disney+",
       level: "unknown",
       conclusion: "超时未响应",
-      process: `${url} → 超时/无响应（${ms}ms）。未跑 bamgrid 多步注册（本版只做一次页面请求检查）。`,
+      process: `${url} → 超时/无响应（${ms}ms）。`,
     };
   }
 
@@ -152,7 +151,7 @@ async function probeDisneyLine(
       name: "Disney+",
       level: "fail",
       conclusion: "不可用（地区限制）",
-      process: `${url} → HTTP ${r.status} · ${ms}ms\n信号：unavailable / not available / 403。\n边界：本次检查不等于会员登录与片库。`,
+      process: `${url} → HTTP ${r.status} · ${ms}ms\n信号：unavailable / not available / 403。`,
     };
   }
 
@@ -167,9 +166,8 @@ async function probeDisneyLine(
       conclusion: region ? `可用（${region}）` : "可用",
       process: [
         `${url} → HTTP ${r.status} · ${ms}ms · body≈${body.length}B`,
-        region ? `地区线索：${region}` : "未从 HTML 解析到稳定地区码（仍可能可用）。",
+        region ? `地区线索：${region}` : "未从 HTML 解析到稳定地区码。",
         "测了什么：disneyplus.com 首页 GET。",
-        "没测：bamgrid device/token GraphQL 完整解锁链、App、画质。",
       ].join("\n"),
     };
   }
@@ -230,7 +228,7 @@ async function probeYoutubeLine(
       conclusion: country
         ? `不可用（地区限制 · ${country}）`
         : "不可用（地区限制）",
-      process: `${url} → HTTP ${r.status} · ${ms}ms\n信号：not available in your country。\n边界：本次检查不等于 Premium 订阅/全家共享/画质。`,
+      process: `${url} → HTTP ${r.status} · ${ms}ms\n信号：not available in your country。`,
     };
   }
 
@@ -247,7 +245,6 @@ async function probeYoutubeLine(
         `${url} → HTTP ${r.status} · ${ms}ms · body≈${body.length}B`,
         country ? `country-code / GL：${country}` : "未解析到 country-code（页仍可达）。",
         "测了什么：youtube.com/premium 文案与粗国家码。",
-        "没测：登录后权益、Premium 扣款、Music、Kids。",
       ].join("\n"),
     };
   }
@@ -311,7 +308,7 @@ async function probeAppleStoreLine(
       name: "App Store",
       level: "fail",
       conclusion: "不可用（地区限制）",
-      process: `${url} → HTTP ${r.status} · ${ms}ms\n边界：不是下载、支付、上架审核。`,
+      process: `${url} → HTTP ${r.status} · ${ms}ms`,
       exitIp,
     };
   }
@@ -324,7 +321,6 @@ async function probeAppleStoreLine(
       process: [
         `${url} → HTTP ${r.status} · ${ms}ms · body≈${body.length}B`,
         "测了什么：apps.apple.com 是否可达。",
-        "没测：App 下载、内购支付、开发者上架审核、账号区。页面国家路径不是节点商店区，结果不写区码。",
       ].join("\n"),
       exitIp,
     };
@@ -380,7 +376,7 @@ async function probeGooglePlayLine(
       name: "Google Play",
       level: "fail",
       conclusion: "不可用（地区限制）",
-      process: `${url} → HTTP ${r.status} · ${ms}ms\n边界：不是下载、支付、上架审核。`,
+      process: `${url} → HTTP ${r.status} · ${ms}ms`,
     };
   }
 
@@ -392,7 +388,6 @@ async function probeGooglePlayLine(
       process: [
         `${url} → HTTP ${r.status} · ${ms}ms · body≈${body.length}B`,
         "测了什么：play.google.com 是否可达。",
-        "没测：APK 下载、付款、Play 账号区、上架审核。页面地区参数不是节点商店区，结果不写区码。",
       ].join("\n"),
     };
   }
@@ -448,7 +443,7 @@ async function probeTikTokLine(
       name: "TikTok",
       level: "unknown",
       conclusion: "超时未响应",
-      process: `${url} → 超时/无响应（${ms}ms）。短超时抽样；失败≠节点一定不可用。`,
+      process: `${url} → 超时/无响应（${ms}ms）。短超时抽样。`,
       exitIp,
     };
   }
@@ -462,8 +457,7 @@ async function probeTikTokLine(
       process: [
         `${url} → HTTP ${r.status} · ${ms}ms · body≈${body.length}B`,
         region ? `地区线索：${region}` : "未解析到 region / loc。",
-        "测了什么：cdn-cgi/trace（必要时首页 GET）——连通/可见启发式，非硬解锁。",
-        "没测：App 登录、For You、直播、创作发布、账号区完整权益。",
+        "测了什么：cdn-cgi/trace（必要时首页 GET）——连通/可见启发式。",
         verdict.processNote,
       ].join("\n"),
       exitIp,
@@ -504,13 +498,13 @@ export function tikTokVerdict(
       return {
         level: "warn",
         conclusion: `可见（${region}）`,
-        processNote: "结论边界：CDN/页面可见启发式；Yes≠「已解锁」会员/推荐/直播。角标是警告，行内仍写可见，不进星级。",
+        processNote: "CDN/页面可见启发式。",
       };
     }
     return {
       level: "warn",
       conclusion: "可见，地区未确认（启发式）",
-      processNote: "页/trace 可达但无稳定地区码；诚实标 warn，非硬解锁。",
+      processNote: "页/trace 可达但无稳定地区码。",
     };
   }
   return null;
@@ -579,7 +573,7 @@ async function probeSpotifyLine(
       name: "Spotify",
       level: "fail",
       conclusion: "不可用（地区限制）",
-      process: `${url} → HTTP ${r.status} · ${ms}ms\n信号：403/451。\n边界：不等于 Premium 订阅/播歌解码。`,
+      process: `${url} → HTTP ${r.status} · ${ms}ms\n信号：403/451。`,
     };
   }
 
@@ -617,7 +611,6 @@ async function probeSpotifyLine(
           ? `地区线索：${region}（country-selector countryCode）`
           : "未解析到 countryCode（接口仍 2xx；启发式偏弱时标 warn）。",
         "测了什么：spotify country-selector JSON（地区选择器可达性）。",
-        "没测：注册 POST 链、Premium、播歌解码、播客版权。",
       ].join("\n"),
     };
   }
@@ -680,8 +673,7 @@ async function probePrimeVideoLine(
       process: [
         `${url} → HTTP ${r.status} · ${ms}ms · body≈${body.length}B`,
         verdict.processNote,
-        "测了什么：primevideo.com 首页 HTML 线索（启发式）。有地区只写可见，不是已解锁。",
-        "没测：登录、片库、Channels、下载、4K。",
+        "测了什么：primevideo.com 首页 HTML 线索（启发式）。",
       ].join("\n"),
     };
   }
@@ -714,7 +706,7 @@ export function primeVideoVerdict(opts: {
     return {
       level: "warn",
       conclusion: `可见（${opts.region}）`,
-      processNote: `地区线索：currentTerritory=${opts.region}（页面启发式）。角标是警告，行内写可见，不进星级，不是已解锁。`,
+      processNote: `地区线索：currentTerritory=${opts.region}（页面启发式）。`,
     };
   }
   if (opts.pageReachable) {
@@ -722,7 +714,7 @@ export function primeVideoVerdict(opts: {
       level: "warn",
       conclusion: "可达，无法确认区域（启发式）",
       processNote:
-        "页可达但未解析到 currentTerritory；无法确认区域（启发式），诚实标 warn（非硬解锁 / 非 Verge PAGE ERROR=fail）。",
+        "页可达但未解析到 currentTerritory，无法确认区域（启发式）。",
     };
   }
   return null;

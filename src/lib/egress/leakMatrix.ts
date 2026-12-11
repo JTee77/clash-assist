@@ -236,7 +236,7 @@ export function classifyWebRtc(s: WebRtcSignal): LeakVerdict {
   if (!s.apiAvailable) {
     return {
       level: "unknown",
-      conclusion: "当前 WebView 无 RTCPeerConnection，无法收集 ICE 候选（不等于无泄漏）。",
+      conclusion: "当前 WebView 无 RTCPeerConnection，无法收集 ICE 候选。",
       suggestion: "可在系统浏览器用 chrome://webrtc-internals 或 BrowserLeaks 复核。",
       rationale: ["API 缺失"],
     };
@@ -244,7 +244,7 @@ export function classifyWebRtc(s: WebRtcSignal): LeakVerdict {
   if (s.gatherFailed) {
     return {
       level: "warn",
-      conclusion: "本次未能收集 WebRTC 候选（可能被策略拦截）。失败 ≠ 无泄漏。",
+      conclusion: "本次未能收集 WebRTC 候选（可能被策略拦截）。",
       rationale: ["收集抛错"],
     };
   }

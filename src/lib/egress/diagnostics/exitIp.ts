@@ -83,28 +83,16 @@ export function exitTypeBrief(kind: ExitKind): string {
   return "";
 }
 
-/** 详情里的类型句和证据来源。倾向不是定论；家宽不表示线路独占或更干净。 */
+/** 详情里的类型句和证据来源。 */
 function exitTypeDetail(kind: ExitKind): string[] {
   if (kind === "last-mile") {
-    return [
-      "出口类型：较像家宽",
-      "匹配到最后一公里运营商",
-      "只表示地址类型的倾向，不表示这条线路独占或更干净。",
-    ];
+    return ["出口类型：较像家宽", "匹配到最后一公里运营商"];
   }
   if (kind === "datacenter") {
-    return [
-      "出口类型：疑似机房",
-      "组织名指向机房或云厂商",
-      "这是组织名上的倾向，不是定论。",
-    ];
+    return ["出口类型：疑似机房", "组织名指向机房或云厂商"];
   }
   if (kind === "transit") {
-    return [
-      "出口类型：疑似机房",
-      "组织名指向过境或批发网络",
-      "这是组织名上的倾向，不是定论。",
-    ];
+    return ["出口类型：疑似机房", "组织名指向过境或批发网络"];
   }
   return ["出口类型：现有信息不足以判断", "证据不足"];
 }
