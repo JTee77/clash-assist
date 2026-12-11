@@ -10,7 +10,7 @@ import { CLI_SPEC } from "./spec";
 import { CLI_COMMANDS } from "./parse";
 import { parseFilterBody, parsedFromServeJob } from "./serve";
 import cliMd from "../../../docs/CLI.md?raw";
-import { saveCachedScores } from "../runner/resultCache";
+import { RESULT_CACHE_TTL_MS, saveCachedScores } from "../runner/resultCache";
 
 const h = vi.hoisted(() => {
   const probeDelay = vi.fn();
@@ -528,7 +528,9 @@ describe("CLI ↔ GUI 缓存互通（--cached）", () => {
   });
 
   it("整批延迟探测失败的缓存只说明是历史记录，不把节点报成不可用", async () => {
-    const base = Date.parse("2026-12-04T06:47:27.000Z");
+    // loadCachedResults 用 Date.now() 对照 7 天 TTL。写死的日期过了 TTL 会被当成没有缓存。
+    const updatedAtMs = Date.now() - Math.floor(RESULT_CACHE_TTL_MS / 2);
+    const base = updatedAtMs - 3 * 60 * 60 * 1000;
     const reason = "延迟探测失败，按不可用处理。";
     saveCachedScores(
       "verge",
@@ -541,7 +543,7 @@ describe("CLI ↔ GUI 缓存互通（--cached）", () => {
         cards: [],
         ranAt: new Date(base + i * 200).toISOString(),
       })),
-      "2026-12-04T09:38:00.000Z",
+      new Date(updatedAtMs).toISOString(),
     );
     const r = await run(["check", "all", "-c", "verge", "--cached"]);
     expect(r.ok).toBe(false);
