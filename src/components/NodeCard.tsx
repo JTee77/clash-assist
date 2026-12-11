@@ -1,6 +1,6 @@
 import { useI18n } from "../i18n";
 import { useEffect, useMemo, useState } from "react";
-import { cardProcessText, type CheckCard } from "../lib/egress/types";
+import type { CheckCard } from "../lib/egress/types";
 import { compactDotClass, formatCardBrief } from "../lib/egress/cardBrief";
 import {
   isServiceSummaryId,
@@ -9,6 +9,7 @@ import {
 import type { NodeScoreResult } from "../lib/score";
 import type { ProxyNode } from "../lib/mihomo";
 import { nodeCapabilityChips } from "../lib/mihomo";
+import { nodeCardDetailBody } from "./nodeCardDetail";
 import { StarRating } from "./StarRating";
 import { StatusBadge } from "./StatusBadge";
 
@@ -62,7 +63,8 @@ export function NodeCard({
   }, [detailId]);
 
   const detailCard = detailId ? cards.find((c) => c.id === detailId) : undefined;
-  const detailProcess = detailCard ? cardProcessText(detailCard) : undefined;
+  const detailBody = detailCard ? nodeCardDetailBody(detailCard) : undefined;
+  const detailProcess = detailBody?.processText;
   const hasProcess = !!(detailProcess && detailProcess.trim());
   // 汇总卡徽章用「全通/部分/…」；其它卡仍用 conclusion。
   const detailBadgeConclusion = detailCard
@@ -208,9 +210,9 @@ export function NodeCard({
           <div className="nc-detail-conclusion">
             {td(detailCard.conclusion ?? detailCard.summary ?? "—")}
           </div>
-          {detailCard.suggestion ?? detailCard.tip ? (
+          {detailBody?.suggestionBlock ? (
             <div className="nc-detail-suggestion">
-              {td(detailCard.suggestion ?? detailCard.tip)}
+              {td(detailBody.suggestionBlock)}
             </div>
           ) : null}
           {hasProcess ? (
