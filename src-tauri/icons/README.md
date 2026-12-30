@@ -2,4 +2,4 @@
 
 `icon-desktop.png` is the previous desktop artwork (rounded card, shadow, transparent margin), kept for reference.
 
-`icon.ico` is downscaled from `icon-desktop.png` (16, 24, 32, 48, 64, 256) so that safe margin stays. Do not rebuild `icon.ico`, `icon.icns`, the sized PNGs, or `AppIcon.icon` from `icon.png`.
+`icon.ico` is the dedicated Windows icon from v0.3.6, with pixel-aligned 16, 24, and 32 px frames plus 48, 64, and 256 px frames. Do not rebuild `icon.ico` from `icon-desktop.png` or `icon.png`. Do not rebuild `icon.icns`, the sized PNGs, or `AppIcon.icon` from `icon.png`.
