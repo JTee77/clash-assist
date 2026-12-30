@@ -503,7 +503,7 @@ export function tikTokVerdict(
     }
     return {
       level: "warn",
-      conclusion: "可见，地区未确认（启发式）",
+      conclusion: "可见，地区未确认",
       processNote: "页/trace 可达但无稳定地区码。",
     };
   }
@@ -712,7 +712,7 @@ export function primeVideoVerdict(opts: {
   if (opts.pageReachable) {
     return {
       level: "warn",
-      conclusion: "可达，无法确认区域（启发式）",
+      conclusion: "可达，地区未确认",
       processNote:
         "页可达但未解析到 currentTerritory，无法确认区域（启发式）。",
     };

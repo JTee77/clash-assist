@@ -39,8 +39,7 @@ export async function checkWebRtcLeak(
       level: v.level,
       conclusion: v.conclusion,
       process:
-        "嵌入式 WebView 可能禁用 WebRTC，本环境测不了。\n测了什么：无（API 缺失）。",
-      suggestion: v.suggestion,
+        "嵌入式 WebView 可能禁用 WebRTC，本环境测不了。\n测了什么：无（API 缺失）。\n可在系统浏览器用 chrome://webrtc-internals 或 BrowserLeaks 复核。",
     };
   }
 
@@ -52,11 +51,15 @@ export async function checkWebRtcLeak(
       iceServers: [
         { urls: "stun:stun.l.google.com:19302" },
         { urls: "stun:stun1.l.google.com:19302" },
+        // 规则模式常把国内地址 DIRECT。只问 Google 时，STUN 走代理，直连地址不会出现。
+        { urls: "stun:stun.chat.bilibili.com:3478" },
+        { urls: "stun:stun.miwifi.com:3478" },
+        { urls: "stun:stun.hitv.com:3478" },
       ],
     });
 
     const gatherDone = new Promise<void>((resolve) => {
-      const timer = setTimeout(() => resolve(), 2800);
+      const timer = setTimeout(() => resolve(), 4000);
       const stop = () => {
         clearTimeout(timer);
         try { pc.close(); } catch { /* already closed */ }
@@ -153,8 +156,10 @@ export async function checkWebRtcLeak(
   const detailLines = [
     ...list.map((c) => `${c.type} ${c.scope} ${c.protocol} ${c.address}`),
     `代理出口 IP：${proxyExitIps.join(", ") || "无（先做环境检查/出口 IP 才能精确比对）"}`,
+    ...verdict.rationale,
     failMsg ? `收集报错：${failMsg}` : "",
-    "测了什么：浏览器 RTCPeerConnection + Google STUN，约 2.8s 收集，公网候选与代理出口比对。",
+    verdict.suggestion ?? "",
+    "测了什么：浏览器 RTCPeerConnection，Google STUN 以及哔哩哔哩、小米、芒果 TV 的 STUN。约 4s 收集，公网候选与代理出口、真实归属比对。",
   ].filter(Boolean);
 
   return {
@@ -163,7 +168,6 @@ export async function checkWebRtcLeak(
     level: verdict.level,
     conclusion: verdict.conclusion,
     process: detailLines.join("\n"),
-    suggestion: verdict.suggestion,
   };
 }
 

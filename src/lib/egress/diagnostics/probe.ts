@@ -142,8 +142,8 @@ export async function checkReachability(
       title: "连通性",
       level: "unknown",
       unverified: true,
-      conclusion: "未验证：未取到可用代理口，已拒绝直连兜底",
-      process: results.map((r) => `${r.url} → 未经代理测试`).join("\n"),
+      conclusion: "未验证",
+      process: ["未取到可用代理口，已拒绝直连兜底。", ...results.map((r) => `${r.url} → 未经代理测试`)].join("\n"),
       suggestion: "请先连接并刷新代理节点（拿到 mixed-port）后再测。",
     };
   }
@@ -153,8 +153,8 @@ export async function checkReachability(
       id: "reachability",
       title: "连通性",
       level: "fail",
-      conclusion: "无法经代理访问境外 HTTPS 探测点",
-      process: results.map((r) => `${r.url} → HTTP ${r.status || "超时"}`).join("\n"),
+      conclusion: "不通",
+      process: ["无法经代理访问境外 HTTPS 探测点。", ...results.map((r) => `${r.url} → HTTP ${r.status || "超时"}`)].join("\n"),
       suggestion: "请确认VPN软件已打开、已连上节点，并开启系统代理或 TUN，然后重试。",
     };
   }
@@ -163,10 +163,11 @@ export async function checkReachability(
     id: "reachability",
     title: "连通性",
     level,
-    conclusion: `${ok.length}/${results.length} 个境外探测点能通（约 ${ok[0].ms} ms）`,
-    process: results
-      .map((r) => `${r.url}: ${r.status || "超时"} (${r.ms}ms)`)
-      .join("\n"),
+    conclusion: ok.length === results.length ? "通" : "部分通",
+    process: [
+      `${ok.length}/${results.length} 个境外探测点能通（约 ${ok[0].ms} ms）`,
+      ...results.map((r) => `${r.url}: ${r.status || "超时"} (${r.ms}ms)`),
+    ].join("\n"),
     suggestion: undefined,
   };
 }

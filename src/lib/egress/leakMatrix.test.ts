@@ -31,7 +31,8 @@ describe("classifyIpv6Leak", () => {
   it("直连有 v6、代理无 → fail（旁路签名）", () => {
     const r = classifyIpv6Leak(v6({ directV6: "2400:abcd::1", proxiedV6: null }));
     expect(r.level).toBe("fail");
-    expect(r.conclusion).toContain("绕过代理");
+    expect(r.conclusion).toBe("可能泄漏真实地址");
+    expect(r.rationale.join("\n")).toContain("绕过代理");
   });
 
   it("仅代理有 v6、直连无 → pass", () => {
@@ -45,7 +46,8 @@ describe("classifyIpv6Leak", () => {
       v6({ directV4: "9.9.9.9", proxiedV4: "9.9.9.9", directV6: "cafe::1", proxiedV6: "cafe::1" }),
     );
     expect(r.level).toBe("pass");
-    expect(r.conclusion).toContain("统一隧道接管");
+    expect(r.conclusion).toBe("未发现泄漏");
+    expect(r.rationale.join("\n")).toContain("统一隧道接管");
   });
 
   it("v6 同址 + IPv4 经代理改变 → pass（v6 被统一出口接管）", () => {
@@ -60,7 +62,8 @@ describe("classifyIpv6Leak", () => {
       v6({ directV6: "2400:real::1", proxiedV6: "2400:proxy::9" }),
     );
     expect(r.level).toBe("fail");
-    expect(r.conclusion).toContain("不一致");
+    expect(r.conclusion).toBe("可能泄漏真实地址");
+    expect(r.rationale.join("\n")).toContain("不一致");
   });
 });
 
@@ -76,14 +79,14 @@ describe("classifyWebRtc", () => {
   it("无 RTCPeerConnection → unknown", () => {
     const r = classifyWebRtc(wr({ apiAvailable: false }));
     expect(r.level).toBe("unknown");
-    expect(r.conclusion).toBe("当前 WebView 无 RTCPeerConnection，无法收集 ICE 候选。");
+    expect(r.conclusion).toBe("无法检测");
     expect(r.conclusion).not.toContain("无泄漏");
   });
 
   it("收集抛错 → warn", () => {
     const r = classifyWebRtc(wr({ gatherFailed: true }));
     expect(r.level).toBe("warn");
-    expect(r.conclusion).toBe("本次未能收集 WebRTC 候选（可能被策略拦截）。");
+    expect(r.conclusion).toBe("这次没测成");
     expect(r.conclusion).not.toContain("无泄漏");
   });
 
@@ -102,7 +105,8 @@ describe("classifyWebRtc", () => {
       }),
     );
     expect(r.level).toBe("pass");
-    expect(r.conclusion).toContain("内网");
+    expect(r.conclusion).toBe("未发现泄漏");
+    expect(r.rationale.join("\n")).toContain("内网");
   });
 
   it("公网 srflx == 代理出口 → pass（STUN 也走了代理）", () => {
@@ -123,7 +127,8 @@ describe("classifyWebRtc", () => {
       }),
     );
     expect(r.level).toBe("fail");
-    expect(r.conclusion).toContain("暴露");
+    expect(r.conclusion).toBe("可能泄漏真实地址");
+    expect(r.rationale.join("\n")).toContain("暴露");
   });
 
   it("有公网候选但无出口可比对 → warn（诚实标警）", () => {
@@ -147,7 +152,8 @@ describe("classifyWebRtc", () => {
       }),
     );
     expect(r.level).toBe("pass");
-    expect(r.conclusion).toContain("供应商基础设施");
+    expect(r.conclusion).toBe("未发现泄漏");
+    expect(r.rationale.join("\n")).toContain("供应商基础设施");
   });
 
   it("公网候选归属 == 真实归属(CN) → fail（真泄漏）", () => {
@@ -187,8 +193,9 @@ describe("classifyWebRtc", () => {
       }),
     );
     expect(r.level).toBe("fail");
-    expect(r.conclusion).toContain("240e::9");
-    expect(r.conclusion).toContain("供应商基础设施");
+    expect(r.conclusion).toBe("可能泄漏真实地址");
+    expect(r.rationale.join("\n")).toContain("240e::9");
+    expect(r.rationale.join("\n")).toContain("供应商基础设施");
   });
 });
 
@@ -284,8 +291,9 @@ describe("classifyWebRtc + candidateScope 联动", () => {
       })),
     });
     expect(r.level).toBe("fail");
-    // 暴露列表不应包含 .local
-    expect(r.conclusion).toContain("146.19.163.10");
-    expect(r.conclusion).not.toContain(".local");
+    expect(r.conclusion).toBe("可能泄漏真实地址");
+    const detail = r.rationale.join("\n");
+    expect(detail).toContain("146.19.163.10");
+    expect(detail).not.toContain(".local");
   });
 });

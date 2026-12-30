@@ -30,31 +30,37 @@ export type DnsEgressJudgeInput = {
 export function judgeDnsEgress(i: DnsEgressJudgeInput): {
   level: CheckLevel;
   conclusion: string;
+  /** 放进「查看过程」的原判断句。卡片正面只用 conclusion。 */
+  detail: string;
   suggestion?: string;
 } {
   if (i.qIp === i.exitIp) {
     return {
       level: "pass",
-      conclusion: `DNS 查询与代理流量同出口（${i.qIp}）—— 未泄漏真实地址`,
+      conclusion: "未发现泄漏",
+      detail: `DNS 查询与代理流量同出口（${i.qIp}）—— 未泄漏真实地址`,
     };
   }
   if (i.qCountry && i.realCountry) {
     if (i.qCountry !== i.realCountry) {
       return {
         level: "pass",
-        conclusion: `DNS 解析链路从 ${i.qIp}（${i.qCountry}）出去，与代理出口（${i.exitIp}）不同节点；但归属地与真实归属（${i.realCountry}）不同 —— 属供应商基础设施，未泄漏真实地址`,
+        conclusion: "未发现泄漏",
+        detail: `DNS 解析链路从 ${i.qIp}（${i.qCountry}）出去，与代理出口（${i.exitIp}）不同节点；但归属地与真实归属（${i.realCountry}）不同 —— 属供应商基础设施，未泄漏真实地址`,
       };
     }
     return {
       level: "fail",
-      conclusion: `DNS 从 ${i.qIp}（${i.qCountry}）出去，与你的真实网络归属（${i.realCountry}）一致，而代理出口是 ${i.exitIp} —— 疑似 DNS 泄漏真实地址`,
+      conclusion: "可能泄漏真实地址",
+      detail: `DNS 从 ${i.qIp}（${i.qCountry}）出去，与你的真实网络归属（${i.realCountry}）一致，而代理出口是 ${i.exitIp} —— 疑似 DNS 泄漏真实地址`,
       suggestion:
         "把系统/Wi-Fi DNS 改到隧道可达的 1.1.1.1 / 8.8.8.8，或在客户端开启 DNS 劫持（fake-ip / TUN DNS）后重测。",
     };
   }
   return {
     level: "warn",
-    conclusion: `DNS 从 ${i.qIp} 出去，而代理出口是 ${i.exitIp}（归属地要素不全，无法完成最终判定）`,
+    conclusion: "无法判断",
+    detail: `DNS 从 ${i.qIp} 出去，而代理出口是 ${i.exitIp}（归属地要素不全，无法完成最终判定）`,
     suggestion: "稍后重试；或到 BrowserLeaks / dnsleaktest 交叉复核。",
   };
 }
@@ -115,12 +121,12 @@ export async function checkDnsResolvers(
 
   if (!whoami.ok || !qIp) {
     level = "unknown";
-    conclusion = `未能实测 DNS 出口（${whoami.error ?? "DNS 查询无有效返回"}）`;
-    suggestion = "检查网络连接是否正常，稍后重试。";
+    conclusion = "这次没测成";
+    suggestion = `未能实测 DNS 出口（${whoami.error ?? "DNS 查询无有效返回"}）。检查网络连接是否正常，稍后重试。`;
   } else if (!exitIp) {
     level = "warn";
-    conclusion = `DNS 查询从 ${qIp} 出去，但缺少代理出口 IP 可对照，无法判定是否泄漏`;
-    suggestion = "先完成「出口 IP」检查（或连上代理）后再测 DNS。";
+    conclusion = "无法判断";
+    suggestion = `DNS 查询从 ${qIp} 出去，但缺少代理出口 IP 可对照，无法判定是否泄漏。先完成「出口 IP」检查（或连上代理）后再测 DNS。`;
   } else {
     const qCountry = signal?.aborted
       ? null
@@ -130,7 +136,7 @@ export async function checkDnsResolvers(
     const v = judgeDnsEgress({ qIp, exitIp, qCountry, realCountry });
     level = v.level;
     conclusion = v.conclusion;
-    suggestion = v.suggestion;
+    suggestion = [v.detail, v.suggestion].filter(Boolean).join("\n");
     attributionLine = `归属判定：解析出口国家=${qCountry ?? "未知"} · 真实归属参照=${realCountry ?? "未知"}`;
   }
 
@@ -144,6 +150,7 @@ export async function checkDnsResolvers(
     dns.error ? `note: ${dns.error}` : "",
     dns.rawHint && !isWinAdapterHint ? `raw_hint:\n${dns.rawHint}` : "",
     heuristicLine,
+    suggestion,
   ].filter(Boolean);
 
   return {
@@ -152,7 +159,6 @@ export async function checkDnsResolvers(
     level,
     conclusion,
     process: proc.join("\n"),
-    suggestion,
     ...(adapterHint ? { adapterHint } : {}),
   };
 }

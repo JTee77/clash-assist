@@ -134,7 +134,7 @@ describe("紧凑格子与详情", () => {
     expect(exit.conclusion).toContain("App Store：响应里没有出口地址");
     expect(exit.conclusion).toContain("IPv6：无");
     expect(exit.conclusion).not.toMatch(/不一|双栈|注册地/);
-    expect(typed.conclusion).toContain("出口类型：较像家宽");
+    expect(typed.conclusion).toBe("较像家宽");
     expect(typed.conclusion).not.toMatch(/注册地|不一|双栈/);
     expect(score?.score).toBe(65);
   });
@@ -485,7 +485,7 @@ describe("节点深测把站点出口和双栈写回出口 IP 格", () => {
     expect(exit?.conclusion).not.toContain("不代表出口类型");
     expect(formatCardBrief(typed!)).toBe("");
     expect(compactDotClass(typed!.level, formatCardBrief(typed!))).toBe("none");
-    expect(typed?.conclusion).toContain("出口类型：现有信息不足以判断");
+    expect(typed?.conclusion).toBe("证据不足");
     expect(typed?.conclusion).not.toMatch(/注册地|不一|双栈|未判定/);
     const exitScore = scoreNodeFromCards("不足", report.cards).breakdown.find((item) => item.key === "exit");
     expect(exitScore?.score).toBe(50);

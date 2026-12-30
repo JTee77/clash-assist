@@ -64,7 +64,7 @@ export async function sampleLatency(
       id: "latency",
       title: "延迟采样",
       level,
-      conclusion: `大约 ${ms} ms（${successMs.length}/3 次中位）`,
+      conclusion: `大约 ${ms} ms`,
       process: [
         `目标: ${url}`,
         ...attemptLines,
