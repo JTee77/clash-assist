@@ -1,58 +1,39 @@
-//! 分流抽检（国内/境外经代理 vs 直连 + 规则库抽样）与直连旁路粗检。
+//! 分流：直连出口对一次代理出口。直连旁路仍是境外探测点对照。
 import { fetchTextViaProxy } from "../fetchVia";
 import { getRulesSummary } from "../../mihomo/client";
 import type { ControllerConfig } from "../../mihomo/types";
-import { isReachableStatus, UA } from "./probe";
+import { fetchIpCountry } from "./exitIp";
+import { probeV4Via } from "./ipv6";
+import { isReachableStatus } from "./probe";
 import type { CheckCard, CheckLevel } from "../types";
 
-
-type SampleProbe = {
-  label: string;
-  host: string;
-  url: string;
-  kind: "cn" | "foreign";
-  ok: boolean;
-  status: number;
-  ms: number;
-  via: string;
-};
-
-async function probeSampleHost(
-  label: string,
-  host: string,
-  url: string,
-  kind: "cn" | "foreign",
-  mixedPort: number | null,
-  timeoutMs: number,
-  signal?: AbortSignal,
-): Promise<SampleProbe> {
-  const t0 = performance.now();
-  const r = await fetchTextViaProxy(url, {
-    mixedPort,
-    signal,
-    timeoutMs,
-    userAgent: UA,
-  });
-  const ms = Math.round(performance.now() - t0);
-  const ok =
-    r.status === 204 ||
-    r.status === 200 ||
-    (r.status >= 200 && r.status < 400) ||
-    (r.ok && r.status !== 0);
-  return {
-    label,
-    host,
-    url,
-    kind,
-    ok,
-    status: r.status,
-    ms,
-    via: r.via + (mixedPort != null && mixedPort > 0 ? `+mixed:${mixedPort}` : "+direct"),
-  };
+export function classifySplitExits(input: {
+  proxyConfigured: boolean;
+  directIp: string | null;
+  proxyIp: string | null;
+  directCountry: string | null;
+  proxyCountry: string | null;
+}): { level: CheckLevel; conclusion: string } {
+  if (!input.proxyConfigured || !input.directIp || !input.proxyIp) {
+    return { level: "unknown", conclusion: "无法判断" };
+  }
+  if (input.directIp === input.proxyIp) {
+    return { level: "warn", conclusion: "未分流" };
+  }
+  const directCn = input.directCountry?.toUpperCase() === "CN";
+  const proxyCn = input.proxyCountry?.toUpperCase() === "CN";
+  if (proxyCn) return { level: "warn", conclusion: "代理出口仍在国内" };
+  if (directCn && input.proxyCountry && !proxyCn) {
+    return { level: "pass", conclusion: "分流正常" };
+  }
+  if (input.directCountry && input.proxyCountry && !directCn && !proxyCn) {
+    return { level: "warn", conclusion: "两个出口都在国外" };
+  }
+  return { level: "unknown", conclusion: "无法判断" };
 }
 
 /**
- * B5: 分流抽检 — domestic tend DIRECT / foreign via proxy (sample, not full audit).
+ * 直连回显对一次代理回显。结论只写判断；两个地址和规则计数在过程里。
  */
 export async function checkSplitRouting(
   mixedPort?: number | null,
@@ -61,144 +42,49 @@ export async function checkSplitRouting(
 ): Promise<CheckCard> {
   const port = mixedPort ?? null;
   const expectProxy = port != null && port > 0;
-  const timeoutMs = 4000;
-
-  const cnTargets: { label: string; host: string; url: string }[] = [
-    { label: "百度", host: "www.baidu.com", url: "https://www.baidu.com/" },
-    { label: "腾讯", host: "www.qq.com", url: "https://www.qq.com/" },
-  ];
-  const foreignTargets: { label: string; host: string; url: string }[] = [
-    {
-      label: "Google 204",
-      host: "www.google.com",
-      url: "https://www.google.com/generate_204",
-    },
-    {
-      label: "YouTube",
-      host: "www.youtube.com",
-      url: "https://www.youtube.com/",
-    },
-  ];
-
-  const cnViaMixed: SampleProbe[] = [];
-  const foreignViaMixed: SampleProbe[] = [];
-  const cnDirect: SampleProbe[] = [];
-
-  if (expectProxy) {
-    for (const t of cnTargets) {
-      cnViaMixed.push(
-        await probeSampleHost(t.label, t.host, t.url, "cn", port, timeoutMs, signal),
-      );
-    }
-    for (const t of foreignTargets) {
-      foreignViaMixed.push(
-        await probeSampleHost(t.label, t.host, t.url, "foreign", port, timeoutMs, signal),
-      );
-    }
-  }
-
-  // Direct CN baseline (true no-proxy) for rough DIRECT tendency
-  for (const t of cnTargets) {
-    cnDirect.push(
-      await probeSampleHost(t.label, t.host, t.url, "cn", null, timeoutMs, signal),
-    );
-  }
+  const directIp = await probeV4Via(null, 4500, signal);
+  const proxyIp = expectProxy ? await probeV4Via(port, 4500, signal) : null;
+  const directCountry =
+    directIp && !signal?.aborted ? await fetchIpCountry(directIp, port, signal) : null;
+  const proxyCountry =
+    proxyIp && proxyIp !== directIp && !signal?.aborted
+      ? await fetchIpCountry(proxyIp, port, signal)
+      : proxyIp && directIp && proxyIp === directIp
+        ? directCountry
+        : null;
+  const verdict = classifySplitExits({
+    proxyConfigured: expectProxy,
+    directIp,
+    proxyIp,
+    directCountry,
+    proxyCountry,
+  });
 
   let rulesLine = "规则库：未查询（无 Mihomo 配置或不适用）";
-  if (mihomoConfig) {
+  if (mihomoConfig && !signal?.aborted) {
     const rules = await getRulesSummary(mihomoConfig);
     if (rules.error) {
       rulesLine = `规则库：${rules.error}`;
     } else {
       rulesLine = `规则库抽样：共 ${rules.total} 条 · DIRECT ${rules.directCount} · REJECT ${rules.rejectCount} · 其它 ${rules.otherCount} · 含 CN/国内线索 ${rules.cnHintCount}`;
-      if (rules.samples.length) {
-        rulesLine += `\n  例：${rules.samples.slice(0, 4).join("； ")}`;
-      }
-    }
-  }
-
-  const fmt = (p: SampleProbe) =>
-    `${p.label}(${p.host}) → ${p.ok ? "可达" : "失败"} HTTP ${p.status || "超时"} · ${p.ms}ms · ${p.via}`;
-
-  const cnOk = cnViaMixed.filter((p) => p.ok).length;
-  const foreignOk = foreignViaMixed.filter((p) => p.ok).length;
-  const cnDirectOk = cnDirect.filter((p) => p.ok).length;
-
-  // Latency heuristic: CN via mixed ≈ CN direct → likely DIRECT for those samples
-  let latencyHint = "延迟对照：跳过（无 mixed-port 对照）";
-  if (expectProxy && cnViaMixed.length && cnDirect.length) {
-    const mixedAvg =
-      cnViaMixed.reduce((s, p) => s + p.ms, 0) / Math.max(1, cnViaMixed.length);
-    const directAvg =
-      cnDirect.reduce((s, p) => s + p.ms, 0) / Math.max(1, cnDirect.length);
-    const ratio = directAvg > 0 ? mixedAvg / directAvg : 0;
-    if (cnOk > 0 && cnDirectOk > 0 && ratio > 0 && ratio < 2.2) {
-      latencyHint = `延迟对照：国内经 mixed 均 ${Math.round(mixedAvg)}ms ≈ 直连 ${Math.round(directAvg)}ms（比值 ${ratio.toFixed(2)}）— 更像走 DIRECT`;
-    } else if (cnOk > 0 && cnDirectOk > 0 && ratio >= 2.2) {
-      latencyHint = `延迟对照：国内经 mixed 均 ${Math.round(mixedAvg)}ms 明显高于直连 ${Math.round(directAvg)}ms（比值 ${ratio.toFixed(2)}）— 可能被代理绕行`;
-    } else {
-      latencyHint = `延迟对照：国内 mixed 均 ${Math.round(mixedAvg)}ms · 直连 ${Math.round(directAvg)}ms（样本不足或失败，仅供参考）`;
     }
   }
 
   const process = [
+    `直连 ${directIp ?? "无"}${directCountry ? ` · ${directCountry}` : ""}`,
     expectProxy
-      ? `经 mixed-port(${port}) 国内：${cnOk}/${cnViaMixed.length} 可达`
-      : "未配置 mixed-port，跳过「经代理」国内/境外对照",
-    expectProxy
-      ? `经 mixed-port(${port}) 境外：${foreignOk}/${foreignViaMixed.length} 可达`
-      : "",
-    `直连国内基线：${cnDirectOk}/${cnDirect.length} 可达`,
-    latencyHint,
+      ? `代理 ${proxyIp ?? "无"}${proxyCountry ? ` · ${proxyCountry}` : ""}`
+      : "未连上代理口",
     rulesLine,
-    "—— 样本明细 ——",
-    ...(expectProxy ? cnViaMixed.map((p) => `国内·代理 ${fmt(p)}`) : []),
-    ...(expectProxy ? foreignViaMixed.map((p) => `境外·代理 ${fmt(p)}`) : []),
-    ...cnDirect.map((p) => `国内·直连 ${fmt(p)}`),
-    "测了什么：少量国内/境外域名 HTTPS 抽样 + 可选 /rules 计数。",
-  ]
-    .filter(Boolean)
-    .join("\n");
-
-  if (!expectProxy) {
-    return {
-      id: "split-routing",
-      title: "分流检查",
-      level: cnDirectOk > 0 ? "unknown" : "fail",
-      conclusion: cnDirectOk > 0
-        ? "仅完成直连国内基线；尚未连上代理口，无法判断分流"
-        : "国内直连基线失败，且尚未连上代理口",
-      process,
-      suggestion: "请先点「刷新节点」确保已连上软件，再重测分流。",
-    };
-  }
-
-  let level: CheckLevel;
-  let conclusion: string;
-  if (cnOk === 0 && foreignOk === 0) {
-    level = "fail";
-    conclusion = "经代理的国内与境外样本均失败";
-  } else if (cnOk === cnViaMixed.length && foreignOk === foreignViaMixed.length) {
-    level = "pass";
-    conclusion = `抽样正常：国内 ${cnOk}/${cnViaMixed.length} · 境外 ${foreignOk}/${foreignViaMixed.length} 经代理可达`;
-  } else if (cnOk > 0 && foreignOk === 0) {
-    level = "warn";
-    conclusion = `国内可达但境外经代理失败（${foreignOk}/${foreignViaMixed.length}）— 代理路径或规则可能异常`;
-  } else if (cnOk === 0 && foreignOk > 0) {
-    level = "warn";
-    conclusion = `境外可达但国内经代理失败 — 国内站或 DIRECT 规则可能异常`;
-  } else {
-    level = "warn";
-    conclusion = `部分可达：国内 ${cnOk}/${cnViaMixed.length} · 境外 ${foreignOk}/${foreignViaMixed.length}`;
-  }
+    "测了什么：各取一次 IPv4 回显，比较是不是同一个地址、在不在国内。",
+  ].join("\n");
 
   return {
     id: "split-routing",
     title: "分流检查",
-    level,
-    conclusion,
+    level: verdict.level,
+    conclusion: verdict.conclusion,
     process,
-    suggestion: undefined,
   };
 }
 
@@ -279,34 +165,32 @@ export async function checkBareEgress(
     "测了什么：同一境外 HTTPS 探测点，分别走 mixed-port 与 Rust 真直连（不走系统代理）。",
   ];
 
-  if (!expectProxy) {
-    return {
-      id: "bare-egress",
-      title: "直连旁路检查",
-      level: "unknown",
-      conclusion: directOk
-        ? "直连境外可达；尚未连上代理口，无法判断是否存在未走代理直连"
-        : "直连境外不可达；尚未连上代理口",
-      process: lines.join("\n"),
-      suggestion: undefined,
-    };
-  }
-
   let level: CheckLevel;
   let conclusion: string;
-  if (!mixedOk && directOk) {
+  if (!expectProxy) {
+    level = "unknown";
+    conclusion = "无法判断";
+    lines.push(
+      directOk
+        ? "直连境外可达；尚未连上代理口，无法判断是否存在未走代理直连"
+        : "直连境外不可达；尚未连上代理口",
+    );
+  } else if (!mixedOk && directOk) {
     level = "warn";
-    conclusion = "可能未走代理直连：代理路径失败但直连境外仍通";
+    conclusion = "可能未走代理直连";
+    lines.push("代理路径失败但直连境外仍通");
   } else if (!mixedOk && !directOk) {
     level = "unknown";
-    conclusion = "代理与直连境外均失败 — 可能离线或探测点不可达";
+    conclusion = "无法判断";
+    lines.push("代理与直连境外均失败 — 可能离线或探测点不可达");
   } else if (mixedOk && !directOk) {
     level = "pass";
-    conclusion = "代理路径可达，直连境外失败 — 未见「代理挂了仍直出」";
+    conclusion = "未见绕过";
+    lines.push("代理路径可达，直连境外失败 — 未见「代理挂了仍直出」");
   } else {
-    // both OK
     level = "pass";
-    conclusion = "代理路径可达（直连境外亦通，属环境常见情况）";
+    conclusion = "未见绕过";
+    lines.push("代理路径可达（直连境外亦通，属环境常见情况）");
   }
 
   return {

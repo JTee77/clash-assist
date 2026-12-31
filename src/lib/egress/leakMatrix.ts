@@ -52,8 +52,8 @@ export function classifyIpv6Leak(p: Ipv6Probe): LeakVerdict {
   if (!p.directV6 && !p.proxiedV6) {
     return {
       level: "pass",
-      conclusion: "直连与代理均探测不到可用 IPv6 出口，不存在 IPv6 旁路。",
-      rationale: ["无 IPv6 出口可评估"],
+      conclusion: "未发现泄漏",
+      rationale: ["无 IPv6 出口可评估", "直连与代理均探测不到可用 IPv6 出口，不存在 IPv6 旁路。"],
     };
   }
 
@@ -61,11 +61,14 @@ export function classifyIpv6Leak(p: Ipv6Probe): LeakVerdict {
   if (!p.proxyConfigured) {
     return {
       level: "unknown",
-      conclusion: p.directV6
-        ? `直连可达 IPv6（${p.directV6}），但尚未连上代理口，无法对照。`
-        : "IPv6 状态不明（未连上代理口）。",
+      conclusion: "无法判断",
       suggestion: "请先点「刷新节点」确保已连上软件，再重测。",
-      rationale: ["缺少代理侧对照"],
+      rationale: [
+        "缺少代理侧对照",
+        p.directV6
+          ? `直连可达 IPv6（${p.directV6}），但尚未连上代理口，无法对照。`
+          : "IPv6 状态不明（未连上代理口）。",
+      ],
     };
   }
 
@@ -85,10 +88,13 @@ export function classifyIpv6Leak(p: Ipv6Probe): LeakVerdict {
     );
     return {
       level: "fail",
-      conclusion: `直连能拿到 IPv6（${p.directV6}），代理侧没有 —— IPv6 很可能绕过代理直连出去。`,
+      conclusion: "可能泄漏真实地址",
       suggestion:
         "若期望全局走代理：检查客户端的 IPv6 / TUN 设置并强制接管，或暂时关闭系统 IPv6。",
-      rationale,
+      rationale: [
+        ...rationale,
+        `直连能拿到 IPv6（${p.directV6}），代理侧没有 —— IPv6 很可能绕过代理直连出去。`,
+      ],
     };
   }
 
@@ -96,8 +102,12 @@ export function classifyIpv6Leak(p: Ipv6Probe): LeakVerdict {
   if (!p.directV6 && p.proxiedV6) {
     return {
       level: "pass",
-      conclusion: `仅代理侧有 IPv6（${p.proxiedV6}），直连无 —— 未见直连旁路。`,
-      rationale: [...rationale, "直连无 v6 出口，代理侧 v6 由隧道提供"],
+      conclusion: "未发现泄漏",
+      rationale: [
+        ...rationale,
+        "直连无 v6 出口，代理侧 v6 由隧道提供",
+        `仅代理侧有 IPv6（${p.proxiedV6}），直连无 —— 未见直连旁路。`,
+      ],
     };
   }
 
@@ -108,24 +118,36 @@ export function classifyIpv6Leak(p: Ipv6Probe): LeakVerdict {
       // v4 走代理会变，v6 却直连/代理同址 → 说明 v6 也被统一出口接管
       return {
         level: "pass",
-        conclusion: `IPv4 经代理后出口改变，IPv6 直连与代理同址（${p.directV6}）—— IPv6 已被统一接管，未见旁路。`,
-        rationale: [...rationale, "v4 分离证明代理生效；v6 同址=同走隧道"],
+        conclusion: "未发现泄漏",
+        rationale: [
+          ...rationale,
+          "v4 分离证明代理生效；v6 同址=同走隧道",
+          `IPv4 经代理后出口改变，IPv6 直连与代理同址（${p.directV6}）—— IPv6 已被统一接管，未见旁路。`,
+        ],
       };
     }
     // v4 也两路同源 → 全局/TUN 接管，一切走同一条路，健康
     return {
       level: "pass",
-      conclusion: "IPv4 与 IPv6 在直连/代理两侧出口完全一致 —— 流量被统一隧道接管，无旁路。",
-      rationale: [...rationale, "v4/v6 均同出口，判定为全局接管（健康）"],
+      conclusion: "未发现泄漏",
+      rationale: [
+        ...rationale,
+        "v4/v6 均同出口，判定为全局接管（健康）",
+        "IPv4 与 IPv6 在直连/代理两侧出口完全一致 —— 流量被统一隧道接管，无旁路。",
+      ],
     };
   }
 
   // 5b) 不同 v6 地址 —— 直连用了自己的 v6 路由，与代理不同 → 旁路/泄漏
   return {
     level: "fail",
-    conclusion: `直连 IPv6（${p.directV6}）与代理 IPv6（${p.proxiedV6}）不一致 —— 存在独立直连 IPv6 出口，可能暴露真实身份。`,
+    conclusion: "可能泄漏真实地址",
     suggestion: "在意暴露时关闭系统 IPv6，或强制 TUN 接管 IPv6；改完重测。",
-    rationale: [...rationale, "v6 两路不同地址 = 直连另有一条 v6 出口"],
+    rationale: [
+      ...rationale,
+      "v6 两路不同地址 = 直连另有一条 v6 出口",
+      `直连 IPv6（${p.directV6}）与代理 IPv6（${p.proxiedV6}）不一致 —— 存在独立直连 IPv6 出口，可能暴露真实身份。`,
+    ],
   };
 }
 
@@ -236,16 +258,16 @@ export function classifyWebRtc(s: WebRtcSignal): LeakVerdict {
   if (!s.apiAvailable) {
     return {
       level: "unknown",
-      conclusion: "当前 WebView 无 RTCPeerConnection，无法收集 ICE 候选。",
+      conclusion: "无法检测",
       suggestion: "可在系统浏览器用 chrome://webrtc-internals 或 BrowserLeaks 复核。",
-      rationale: ["API 缺失"],
+      rationale: ["API 缺失", "当前 WebView 无 RTCPeerConnection，无法收集 ICE 候选。"],
     };
   }
   if (s.gatherFailed) {
     return {
       level: "warn",
-      conclusion: "本次未能收集 WebRTC 候选（可能被策略拦截）。",
-      rationale: ["收集抛错"],
+      conclusion: "这次没测成",
+      rationale: ["收集抛错", "本次未能收集 WebRTC 候选（可能被策略拦截）。"],
     };
   }
 
@@ -253,8 +275,8 @@ export function classifyWebRtc(s: WebRtcSignal): LeakVerdict {
   if (s.candidates.length === 0) {
     return {
       level: "unknown",
-      conclusion: "未收集到 ICE 候选（可能被策略拦截或网络限制）。",
-      rationale: ["候选为空"],
+      conclusion: "这次没测成",
+      rationale: ["候选为空", "未收集到 ICE 候选（可能被策略拦截或网络限制）。"],
     };
   }
 
@@ -282,11 +304,12 @@ export function classifyWebRtc(s: WebRtcSignal): LeakVerdict {
     if (benign.length > 0 && suspect.length === 0) {
       return {
         level: "pass",
-        conclusion: `WebRTC 公网候选（${benign.join(", ")}）≠ 代理出口，但归属地与真实归属（${real}）不同 —— 属节点/供应商基础设施，未泄漏真实身份。`,
+        conclusion: "未发现泄漏",
         rationale: [
           `公网候选 ${addrs}`,
           `归属 ${[...new Set(Object.values(geo).filter(Boolean))]}`,
           `真实归属 ${real}`,
+          `WebRTC 公网候选（${benign.join(", ")}）≠ 代理出口，但归属地与真实归属（${real}）不同 —— 属节点/供应商基础设施，未泄漏真实身份。`,
         ],
       };
     }
@@ -294,27 +317,39 @@ export function classifyWebRtc(s: WebRtcSignal): LeakVerdict {
       // 没有代理出口可比对 → 无法确证，诚实标警
       return {
         level: "warn",
-        conclusion: `收集到公网候选（${addrs.join(", ")}），但当前无代理出口 IP 可比对，无法确证是否泄漏。`,
+        conclusion: "无法判断",
         suggestion: "先完成环境检查拿到出口 IP，或到系统浏览器用 BrowserLeaks 复核。",
-        rationale: [`公网候选 ${addrs}`, "缺少可比对的出口 IP"],
+        rationale: [
+          `公网候选 ${addrs}`,
+          "缺少可比对的出口 IP",
+          `收集到公网候选（${addrs.join(", ")}），但当前无代理出口 IP 可比对，无法确证是否泄漏。`,
+        ],
       };
     }
     return {
       level: "fail",
-      conclusion: `WebRTC 暴露了 ≠ 代理出口的公网地址（${suspect.join(", ")}）—— 可能泄漏真实 IP。${
-        benign.length ? `另有 ${benign.length} 个候选属供应商基础设施，不算暴露。` : ""
-      }`,
+      conclusion: "可能泄漏真实地址",
       suggestion: "在意暴露时禁用 WebRTC，或仅允许代理路径；客户端可开 WebRTC 泄露防护后重测。",
-      rationale: [`疑似真实地址 ${suspect}`, `代理出口 ${exits.join(", ")}`],
+      rationale: [
+        `疑似真实地址 ${suspect}`,
+        `代理出口 ${exits.join(", ")}`,
+        `WebRTC 暴露了 ≠ 代理出口的公网地址（${suspect.join(", ")}）—— 可能泄漏真实 IP。${
+          benign.length ? `另有 ${benign.length} 个候选属供应商基础设施，不算暴露。` : ""
+        }`,
+      ],
     };
   }
 
   const privOnly = s.candidates.every((c) => c.scope !== "public");
   return {
     level: "pass",
-    conclusion: privOnly
-      ? "WebRTC 仅内网/本地候选，未见公网地址暴露。"
-      : "WebRTC 公网候选均等于代理出口 —— 未泄漏真实身份。",
-    rationale: [`候选 ${s.candidates.length}`, `出口 ${exits.join(", ") || "无"}`],
+    conclusion: "未发现泄漏",
+    rationale: [
+      `候选 ${s.candidates.length}`,
+      `出口 ${exits.join(", ") || "无"}`,
+      privOnly
+        ? "WebRTC 仅内网/本地候选，未见公网地址暴露。"
+        : "WebRTC 公网候选均等于代理出口 —— 未泄漏真实身份。",
+    ],
   };
 }

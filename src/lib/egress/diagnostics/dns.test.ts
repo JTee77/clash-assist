@@ -81,7 +81,8 @@ describe("checkDnsResolvers 判定与启发式解耦（v0.1.9）", () => {
     dnsWhoami.mockResolvedValue({ ok: true, clientIp: "9.9.9.9", via: "system", raw: "" });
     const card = await checkDnsResolvers(exitInfo("9.9.9.9"), null);
     expect(card.level).toBe("pass");
-    expect(card.conclusion).toContain("未泄漏");
+    expect(card.conclusion).toBe("未发现泄漏");
+    expect(card.process).toContain("未泄漏");
     expect(card.process).toContain("Cloudflare loc 未取到");
   });
 
@@ -98,7 +99,8 @@ describe("checkDnsResolvers 判定与启发式解耦（v0.1.9）", () => {
     const card = await checkDnsResolvers(exitInfo("9.9.9.9", "US"), 7897);
     // verdict 只认 whoami vs 代理出口比对
     expect(card.level).toBe("fail");
-    expect(card.conclusion).toContain("疑似 DNS 泄漏");
+    expect(card.conclusion).toBe("可能泄漏真实地址");
+    expect(card.process).toContain("疑似 DNS 泄漏");
     // 启发式行确实呈现了 loc 不一致（但只是参考文案）
     expect(card.process).toContain("不太一致");
   });
@@ -114,7 +116,8 @@ describe("checkDnsResolvers 判定与启发式解耦（v0.1.9）", () => {
     localeCountry.mockReturnValue("CN");
     const card = await checkDnsResolvers(exitInfo("157.119.102.175", "HK"), 7897);
     expect(card.level).toBe("pass");
-    expect(card.conclusion).toContain("供应商基础设施");
+    expect(card.conclusion).toBe("未发现泄漏");
+    expect(card.process).toContain("供应商基础设施");
     expect(card.process).toContain("归属判定");
   });
 
@@ -124,21 +127,24 @@ describe("checkDnsResolvers 判定与启发式解耦（v0.1.9）", () => {
     localeCountry.mockReturnValue("CN");
     const card = await checkDnsResolvers(exitInfo("9.9.9.9", "US"), 7897);
     expect(card.level).toBe("warn");
-    expect(card.conclusion).toContain("无法完成最终判定");
+    expect(card.conclusion).toBe("无法判断");
+    expect(card.process).toContain("无法完成最终判定");
   });
 
   it("whoami 未取到 → unknown，与 Cloudflare 结果无关", async () => {
     dnsWhoami.mockResolvedValue({ ok: false, via: "system", raw: "", error: "UDP 超时" });
     const card = await checkDnsResolvers(exitInfo("9.9.9.9"), null);
     expect(card.level).toBe("unknown");
-    expect(card.conclusion).toContain("未能实测");
+    expect(card.conclusion).toBe("这次没测成");
+    expect(card.process).toContain("未能实测");
   });
 
   it("缺代理出口 IP 无法对照 → warn", async () => {
     dnsWhoami.mockResolvedValue({ ok: true, clientIp: "8.8.8.8", via: "system", raw: "" });
     const card = await checkDnsResolvers(exitInfo(null), null);
     expect(card.level).toBe("warn");
-    expect(card.conclusion).toContain("缺少代理出口 IP");
+    expect(card.conclusion).toBe("无法判断");
+    expect(card.process).toContain("缺少代理出口 IP");
   });
 
   it("超时修复点：Cloudflare 探针与 whoami 并发，不再串行等 whoami", async () => {

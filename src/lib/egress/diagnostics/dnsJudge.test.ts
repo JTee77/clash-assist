@@ -17,7 +17,8 @@ describe("judgeDnsEgress", () => {
       realCountry: "CN",
     });
     expect(r.level).toBe("pass");
-    expect(r.conclusion).toContain("供应商基础设施");
+    expect(r.conclusion).toBe("未发现泄漏");
+    expect(r.detail).toContain("供应商基础设施");
   });
 
   it("解析出口归属 == 真实归属(CN) → fail（真泄漏）", () => {

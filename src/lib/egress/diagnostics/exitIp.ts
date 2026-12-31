@@ -335,7 +335,10 @@ export function exitTypeCard(info: ExitIpInfo): CheckCard {
   const detail = exitTypeDetail(kind);
   const suspected = kind === "datacenter" || kind === "transit";
   const level: CheckLevel = suspected ? "warn" : "pass";
+  const face =
+    kind === "last-mile" ? "较像家宽" : suspected ? "疑似机房" : "证据不足";
   const process = [
+    detail[0],
     info.ip ? `组织 ${info.org ?? "--"} · ISP ${info.isp ?? "--"}` : undefined,
     detail[1],
   ]
@@ -346,7 +349,7 @@ export function exitTypeCard(info: ExitIpInfo): CheckCard {
       id: "exit-type",
       title: "出口类型",
       level,
-      conclusion: detail.join("\n"),
+      conclusion: face,
       process: `${process}\n机房判定：由组织名关键词推断（当前 IP 源未提供该字段）`,
       suggestion: "机房 IP 可能导致部分 AI / 流媒体风控；可尝试住宅/家宽节点。",
       metrics: { exitKind: kind, hosting: true, countryCode: countryCodeOf(info) },
@@ -356,7 +359,7 @@ export function exitTypeCard(info: ExitIpInfo): CheckCard {
     id: "exit-type",
     title: "出口类型",
     level,
-    conclusion: detail.join("\n"),
+    conclusion: face,
     process,
     suggestion: suspected
       ? "机房 IP 可能导致部分 AI / 流媒体风控；可尝试住宅/家宽节点。"

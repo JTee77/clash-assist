@@ -37,7 +37,7 @@ describe("TikTok unlock heuristics（连通/可见，非硬解锁）", () => {
 
     const noRegion = tikTokVerdict("yes", null);
     expect(noRegion?.level).toBe("warn");
-    expect(noRegion?.conclusion).toMatch(/启发式/);
+    expect(noRegion?.conclusion).toBe("可见，地区未确认");
 
     const blocked = tikTokVerdict("no", "CN");
     expect(blocked?.level).toBe("fail");
@@ -84,7 +84,7 @@ describe("Spotify / Prime Video region extract", () => {
       pageReachable: true,
     });
     expect(weak?.level).toBe("warn");
-    expect(weak?.conclusion).toMatch(/无法确认区域|启发式/);
+    expect(weak?.conclusion).toBe("可达，地区未确认");
     expect(weak?.processNote).toMatch(/启发式/);
 
     expect(

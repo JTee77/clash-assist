@@ -125,8 +125,8 @@ describe("fetchExitIp 多源降级（v0.1.9 第三冗余源）", () => {
       expect(formatCardBrief(card), row.name).not.toMatch(/未判定|\?/);
       expect(typed.level, row.name).toBe("pass");
       expect(typed.title, row.name).toBe("出口类型");
-      expect(typed.conclusion, row.name).toContain("出口类型：现有信息不足以判断");
-      expect(typed.conclusion, row.name).toContain("证据不足");
+      expect(typed.conclusion, row.name).toBe("证据不足");
+      expect(typed.process, row.name).toContain("现有信息不足以判断");
       expect(`${typed.conclusion}\n${typed.process}`, row.name).not.toMatch(/未知|失败|未判定/);
       expect(formatCardBrief(typed), row.name).toBe("");
       expect(compactDotClass(typed.level, formatCardBrief(typed)), row.name).toBe("none");
@@ -155,8 +155,8 @@ describe("fetchExitIp 多源降级（v0.1.9 第三冗余源）", () => {
     expect(card.level).toBe("pass");
     expect(formatCardBrief(card)).toBe("DE");
     expect(typed.level).toBe("warn");
-    expect(typed.conclusion).toContain("出口类型：疑似机房");
-    expect(typed.conclusion).toContain("组织名指向机房或云厂商");
+    expect(typed.conclusion).toBe("疑似机房");
+    expect(typed.process).toContain("组织名指向机房或云厂商");
     expect(typed.conclusion).not.toContain("不是定论");
     expect(typed.process).toContain("组织名指向机房或云厂商");
     expect(typed.conclusion).not.toMatch(/未知|失败|未判定/);
@@ -183,8 +183,8 @@ describe("fetchExitIp 多源降级（v0.1.9 第三冗余源）", () => {
     const typed = exitTypeCard(info);
     expect(formatCardBrief(card)).toBe("HK");
     expect(card.conclusion).not.toMatch(/\?|未判定/);
-    expect(typed.conclusion).toContain("出口类型：较像家宽");
-    expect(typed.conclusion).toContain("匹配到最后一公里运营商");
+    expect(typed.conclusion).toBe("较像家宽");
+    expect(typed.process).toContain("匹配到最后一公里运营商");
     expect(typed.conclusion).not.toContain("不表示这条线路独占或更干净");
     expect(typed.conclusion).not.toContain("不是定论");
     expect(typed.process).toContain("匹配到最后一公里运营商");
@@ -212,7 +212,8 @@ describe("fetchExitIp 多源降级（v0.1.9 第三冗余源）", () => {
     expect(formatCardBrief(exitIpCard(info))).toBe("HK");
     expect(formatCardBrief(typed)).toBe("疑似机房");
     expect(typed.level).toBe("warn");
-    expect(typed.conclusion).toContain("组织名指向过境或批发网络");
+    expect(typed.conclusion).toBe("疑似机房");
+    expect(typed.process).toContain("组织名指向过境或批发网络");
     expect(typed.conclusion).not.toContain("不是定论");
     expect(typed.conclusion).not.toMatch(/未知|失败|未判定/);
     const exit = scoreNodeFromCards("pccw", [exitIpCard(info), typed]).breakdown.find(
